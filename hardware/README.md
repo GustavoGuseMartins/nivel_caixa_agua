@@ -4,13 +4,21 @@
 hardware/
 ├── kicad/
 │   ├── monitor_nivel_v0.kicad_pro / .kicad_sch   # projeto e esquemático
+│   ├── monitor_nivel_v0.kicad_pcb                # layout da PCB (2 camadas)
+│   ├── monitor_nivel_v0.kicad_dru                # regras extras de DRC (JLCPCB)
 │   ├── MonitorNivel.kicad_sym                    # símbolo local ESP32-C3-WROOM-02
-│   ├── sym-lib-table                             # registra a biblioteca local
+│   ├── MonitorNivel.pretty/                      # footprint local ESP32-C3-WROOM-02
+│   ├── sym-lib-table / fp-lib-table              # registram as bibliotecas locais
 │   └── tools/
 │       ├── gen_schematic.py                      # gera o esquemático (fonte da verdade)
 │       ├── check_netlist.py                      # confere netlist e regras de projeto
-│       └── expected_nets.json                    # mapa de redes esperado (gerado)
-├── docs/monitor_nivel_v0_esquematico.pdf         # esquemático em PDF
+│       ├── expected_nets.json                    # mapa de redes esperado (gerado)
+│       ├── gen_pcb.py                            # gera a PCB (posição, zonas, rotas)
+│       ├── monitor_nivel_v0.ses                  # roteamento salvo do Freerouting
+│       └── check_pcb.py                          # confere PCB × esquemático + DRC
+├── docs/
+│   ├── monitor_nivel_v0_esquematico.pdf          # esquemático em PDF
+│   └── monitor_nivel_v0_pcb_top/bottom.png       # prévia do layout
 └── production/                                   # Gerber/BOM/CPL (futuro)
 ```
 
@@ -19,7 +27,8 @@ hardware/
 Abra `kicad/monitor_nivel_v0.kicad_pro` no KiCad (testado com 7.0; o KiCad 8/9/10
 converte o arquivo para o formato novo ao salvar). O símbolo do
 `ESP32-C3-WROOM-02` está embutido no esquemático e também em
-`MonitorNivel.kicad_sym`. Os footprints são todos da biblioteca padrão do KiCad.
+`MonitorNivel.kicad_sym`. Os footprints são da biblioteca padrão do KiCad,
+exceto o do U1, que fica em `MonitorNivel.pretty` (veja a decisão 7).
 
 Cada símbolo tem o campo **`LCSC`**, que o plugin `Bouni/kicad-jlcpcb-tools`
 lê diretamente.
@@ -70,7 +79,8 @@ linhas UART, CC1/CC2 com resistores independentes de 5,1 k e pull-ups em
 | `LED_STATUS` (GPIO6) | R9 → `LED_OUT` → J3.2 |
 | `LED_DBG` (GPIO7) | R10 1 k → D1 → GND |
 
-Sem conexão (NC): IO0, IO1, IO10, RXD0/IO20, TXD0/IO21, SBU1/SBU2 e os pinos MP dos JST.
+Sem conexão (NC): IO0, IO1, IO10, RXD0/IO20, TXD0/IO21 e SBU1/SBU2. Os pads
+de fixação (MP) de J2/J3 vão ao GND.
 
 ## Decisões tomadas neste esquemático (revisar)
 
@@ -89,7 +99,116 @@ Sem conexão (NC): IO0, IO1, IO10, RXD0/IO20, TXD0/IO21, SBU1/SBU2 e os pinos MP
    PCB) ou trocar os números de pino de `J2` no script antes do layout.
 5. **Shield do USB-C direto no GND.**
 6. **J2/J3** usam o símbolo `Conn_01x04_MountingPin` para casar com os pads
-   MP do footprint `B4B-PH-SM4-TB`.
+   MP do footprint `B4B-PH-SM4-TB`. Os MP ficam no **GND**: os dois pads têm o
+   mesmo número, então como NC o KiCad pedia uma trilha entre eles; no GND eles
+   ancoram no plano e ajudam na fixação mecânica e no ESD.
+7. **U1 usa o footprint local `MonitorNivel:ESP32-C3-WROOM-02`**: é o do KiCad
+   com as vias do EPAD trocadas de 15× 0,2 mm por 9× 0,3 mm (furo mínimo da
+   JLCPCB em 2 camadas). Pads e keep-out da antena são os mesmos.
+
+## PCB (layout V0, primeira versão)
+
+![Top](docs/monitor_nivel_v0_pcb_top.png)
+
+| Item | Valor |
+|---|---|
+| Placa | 66 × 50 mm, cantos R2, 2 camadas, 1,6 mm, HASL sem chumbo |
+| Montagem | todos os componentes no **Top** (Economic PCBA, um estêncil) |
+| Fixação | 4 furos M3 (3,2 mm, NPTH) a 3,5 mm das bordas: **provisório**, ajustar à caixa |
+| Regras | trilha mín. 0,15 mm, folga mín. 0,15 mm, via 0,6/0,3 mm, furo mín. 0,3 mm, cobre a 0,4 mm da borda |
+
+Classes de rede (ficam no `.kicad_pro`):
+
+| Classe | Redes | Trilha | Folga |
+|---|---|---|---|
+| Default | sinais | 0,25 mm | 0,2 mm |
+| Power | `VBUS`, `+5V`, `+3V3`, `+3V3_SENS` | 0,5 mm | 0,2 mm |
+| GND | `GND` | 0,4 mm | 0,2 mm |
+| USB | `USB_DP`, `USB_DN` | 0,2 mm | 0,15 mm |
+
+O USB usa 0,2 mm para passar entre os pads de 0,5 mm do USB-C. Em USB
+Full-Speed (12 Mbit/s) a impedância e o casamento de comprimento não são
+críticos; o par é curto, paralelo e fica no Top, exceto o cruzamento de 4,6 mm
+do D- atrás do USB-C.
+
+### Posicionamento
+
+- **U1** na borda superior, com o topo do módulo a 0,3 mm da borda. A área da
+  antena tem keep-out de cobre em F.Cu e B.Cu duas vezes: a zona que já vem no
+  footprint e a área `ANTENA_KEEPOUT` da placa (cerca de 5 mm além de cada lado do módulo).
+- **Sob o corpo do U1** (área `U1_SEM_TRILHAS`): nenhuma trilha ou via nas duas
+  camadas, só o plano de GND. O EPAD vai ao GND do Bottom pelas 9 vias.
+- **J1 (USB-C)** na borda inferior, 0,5 mm para fora da placa para o plugue
+  encaixar até o fim. **U2** fica logo acima. Sob a carcaça metálica do J1
+  (área `J1_SEM_TRILHAS`, Top) não passam trilhas nem vias: a carcaça é GND e
+  encosta na máscara.
+- **J2 (sensor)** na borda esquerda, com **U4**, **R7/R8** e os capacitores do
+  filtro Pi (**C2/C4/C8**, **FB1**) colados nele. **J3 (tampa)** na borda direita.
+- **F1 → C5 → U3** na parte de baixo. O tab do **U3** (`+3V3`) tem uma área de
+  cobre de 7 × 7 mm no Top (zona `U3_DISSIPACAO`) para dissipar a queda 5 V → 3,3 V.
+- **C3** colado ao pino 3V3 do U1; **R3/C9** e **SW1** no `EN`; **R4/R5** e
+  **SW2** nos strappings; **R6/R11** à direita do módulo, junto do `GPIO3`/`GPIO2`.
+
+### Roteamento
+
+- **Par USB pré-roteado à mão** (`preroute_usb` em `gen_pcb.py`, trilhas
+  travadas): J1 → U2 em flow-through (pinos 1↔6 e 3↔4) → U1 pelos pinos 13/14,
+  subindo pela direita do módulo com D+ por fora. No USB-C, A7 (D-) desce por
+  uma via atrás dos pads e volta ao Top entre as trilhas. O GND e o VBUS do U2
+  ficam presos entre D+ e D- e saem por vias.
+- **Restante pelo Freerouting 1.9**, com o GND do Bottom passado como plano.
+  O Bottom ficou quase inteiro de GND: cerca de 117 mm de trilha, a maior parte
+  de `+3V3` e `LED_STATUS` atravessando para a direita, mais trechos curtos de
+  `UART1_TX`, `+5V`, `VBUS` e do cruzamento do D-.
+- **GND** em zona nas duas camadas, com alívio térmico (a blindagem do J1 liga
+  direto). Ilhas sem conexão são removidas.
+
+### Como gerar e conferir
+
+```bash
+/usr/bin/python3 hardware/kicad/tools/gen_pcb.py --ses hardware/kicad/tools/monitor_nivel_v0.ses
+```
+
+```bash
+/usr/bin/python3 hardware/kicad/tools/check_pcb.py
+```
+
+O primeiro comando refaz a placa a partir da netlist do esquemático e reaplica
+o roteamento salvo. Para rotear do zero (depois de mudar o posicionamento),
+baixe o [Freerouting 1.9.0](https://github.com/freerouting/freerouting/releases/tag/v1.9.0)
+(precisa de Java 17+; sem tela, o script usa `xvfb-run`) e rode:
+
+```bash
+FREEROUTING_JAR=~/freerouting-1.9.0.jar /usr/bin/python3 hardware/kicad/tools/gen_pcb.py --route
+```
+
+O `check_pcb.py` confere se cada pad está na rede que o esquemático manda, se
+footprint, valor e LCSC batem, se tudo está no Top, se não há cobre na área da
+antena e se o DRC está limpo, sem conexões faltando. O único aviso aceito é o
+`lib_footprint_mismatch` do J1: a serigrafia que passa da borda foi cortada e a
+blindagem liga direto ao GND, de propósito.
+
+Use `/usr/bin/python3`: o módulo `pcbnew` vem com o pacote do KiCad e não
+existe em outros Pythons. Fora da GUI, o script define `KICAD7_FOOTPRINT_DIR`
+(padrão `/usr/share/kicad/footprints`).
+
+> Como no esquemático, **regenerar sobrescreve as edições manuais** no
+> `.kicad_pcb`. Quando começar a mexer na PCB pelo KiCad, abandone o script.
+> Mudanças no esquemático entram pelo **Atualizar PCB a partir do esquemático
+> (F8)**, que já casa os footprints pelos UUIDs dos símbolos.
+
+### Pendências do layout (antes de gerar Gerbers)
+
+- [ ] **Ordem dos pinos do J2**: confirmar no chicote do `A02YYUW` comprado
+      (hoje segue o padrão DFRobot). Se mudar, só o roteamento do J2 é afetado.
+- [ ] **Furos de fixação e tamanho da placa**: ajustar à caixa hermética escolhida.
+- [ ] **Revisão manual das rotas automáticas**: o Freerouting deixou alguns
+      desvios que podem ser limpos à mão (por exemplo, o laço entre `R3` e `C9`
+      e a via de `+5V` entre os pads do `F1`).
+- [ ] **Vias térmicas no U3**, se a bancada mostrar aquecimento (hoje só cobre no Top).
+- [ ] **ERC e DRC no KiCad** com a GUI, **3D Viewer** e o plugin
+      `kicad-jlcpcb-tools` para Gerber/BOM/CPL e correção de rotação.
+- [ ] Os códigos LCSC da seção abaixo continuam valendo.
 
 ## Pontos para conferir antes do pedido
 

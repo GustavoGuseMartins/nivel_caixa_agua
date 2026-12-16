@@ -2,7 +2,7 @@
   (symbol "ESP32-C3-WROOM-02" (in_bom yes) (on_board yes)
     (property "Reference" "U" (at -10.16 22.86 0) (effects (font (size 1.27 1.27)) (justify left)))
     (property "Value" "ESP32-C3-WROOM-02" (at 1.27 22.86 0) (effects (font (size 1.27 1.27)) (justify left)))
-    (property "Footprint" "RF_Module:ESP32-C3-WROOM-02" (at 0 -27.94 0) (effects (font (size 1.27 1.27)) hide))
+    (property "Footprint" "MonitorNivel:ESP32-C3-WROOM-02" (at 0 -27.94 0) (effects (font (size 1.27 1.27)) hide))
     (property "Datasheet" "https://www.espressif.com/sites/default/files/documentation/esp32-c3-wroom-02_datasheet_en.pdf" (at 0 -30.48 0) (effects (font (size 1.27 1.27)) hide))
     (property "ki_keywords" "ESP32 C3 WiFi BLE RISC-V module" (at 0 0 0) (effects (font (size 1.27 1.27)) hide))
     (property "ki_description" "ESP32-C3 Wi-Fi/BLE module, PCB antenna, 4 MB flash" (at 0 0 0) (effects (font (size 1.27 1.27)) hide))
