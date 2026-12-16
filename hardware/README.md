@@ -82,8 +82,11 @@ Sem conexão (NC): IO0, IO1, IO10, RXD0/IO20, TXD0/IO21, SBU1/SBU2 e os pinos MP
 3. **U2 (USBLC6) referenciado no `+5V`, depois do F1**: um surto prolongado
    passa pelo PTC antes de chegar ao diodo de clamp.
 4. **J2, ordem dos pinos**: segui o chicote padrão DFRobot (1 VCC vermelho,
-   2 GND preto, 3 RX amarelo, 4 TX branco). **Confirme no lote comprado**
-   antes do layout. Para mudar, basta trocar os números de pino de `J2` no script.
+   2 GND preto, 3 RX amarelo, 4 TX branco). O sensor ainda não foi comprado,
+   então essa é a ordem de referência do projeto. Ao receber o sensor, confira
+   as cores e o datasheet do fornecedor. Se vier diferente, dá para reordenar
+   os terminais crimpados dentro do housing JST-PH (sem solda e sem mudar a
+   PCB) ou trocar os números de pino de `J2` no script antes do layout.
 5. **Shield do USB-C direto no GND.**
 6. **J2/J3** usam o símbolo `Conn_01x04_MountingPin` para casar com os pads
    MP do footprint `B4B-PH-SM4-TB`.
