@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "MonitorNivel")(type "KiCad")(uri "${KIPRJMOD}/MonitorNivel.kicad_sym")(options "")(descr "Símbolos locais do Monitor de Nível"))
+)
