@@ -1,0 +1,8 @@
+(version 1)
+# Gerado por tools/gen_pcb.py
+
+(rule "Furo minimo JLCPCB 2 camadas"
+  (constraint hole_size (min 0.3mm)))
+
+(rule "Cobre a 0,4 mm da borda"
+  (constraint edge_clearance (min 0.4mm)))

@@ -259,7 +259,7 @@ def local_library_text():
   (symbol "ESP32-C3-WROOM-02" (in_bom yes) (on_board yes)
     (property "Reference" "U" (at -10.16 22.86 0) (effects (font (size 1.27 1.27)) (justify left)))
     (property "Value" "ESP32-C3-WROOM-02" (at 1.27 22.86 0) (effects (font (size 1.27 1.27)) (justify left)))
-    (property "Footprint" "RF_Module:ESP32-C3-WROOM-02" (at 0 -27.94 0) (effects (font (size 1.27 1.27)) hide))
+    (property "Footprint" "MonitorNivel:ESP32-C3-WROOM-02" (at 0 -27.94 0) (effects (font (size 1.27 1.27)) hide))
     (property "Datasheet" "https://www.espressif.com/sites/default/files/documentation/esp32-c3-wroom-02_datasheet_en.pdf" (at 0 -30.48 0) (effects (font (size 1.27 1.27)) hide))
     (property "ki_keywords" "ESP32 C3 WiFi BLE RISC-V module" (at 0 0 0) (effects (font (size 1.27 1.27)) hide))
     (property "ki_description" "ESP32-C3 Wi-Fi/BLE module, PCB antenna, 4 MB flash" (at 0 0 0) (effects (font (size 1.27 1.27)) hide))
@@ -363,12 +363,12 @@ COMPONENTS = [
         # Ordem padrão do chicote DFRobot A02YYUW: vermelho VCC, preto GND,
         # amarelo RX (entrada do sensor), branco TX (saída do sensor).
         # CONFIRMAR NO LOTE COMPRADO antes de fechar o layout.
-        nets={"1": "+3V3_SENS", "2": "GND", "3": "SENS_RX", "4": "SENS_TX", "MP": NC},
+        nets={"1": "+3V3_SENS", "2": "GND", "3": "SENS_RX", "4": "SENS_TX", "MP": "GND"},
     ),
     # ---------------- Núcleo MCU ----------------
     dict(
         ref="U1", lib=f"{LOCAL_LIB}:ESP32-C3-WROOM-02", value="ESP32-C3-WROOM-02-N4",
-        fp="RF_Module:ESP32-C3-WROOM-02", lcsc="C2934560", at=g(80, 74),
+        fp="MonitorNivel:ESP32-C3-WROOM-02", lcsc="C2934560", at=g(80, 74),
         nets={
             "1": "+3V3", "2": "EN",
             "18": NC, "17": NC, "16": "GPIO2_STRAP", "15": "BTN_TAMPA",
@@ -411,7 +411,7 @@ COMPONENTS = [
         ref="J3", lib="Connector_Generic_MountingPin:Conn_01x04_MountingPin",
         value="JST-PH 4P TAMPA",
         fp="Connector_JST:JST_PH_B4B-PH-SM4-TB_1x04-1MP_P2.00mm_Vertical", lcsc="C160354", at=g(154, 64),
-        nets={"1": "+3V3", "2": "LED_OUT", "3": "BTN_TAMPA", "4": "GND", "MP": NC},
+        nets={"1": "+3V3", "2": "LED_OUT", "3": "BTN_TAMPA", "4": "GND", "MP": "GND"},
     ),
     # ---------------- Flags de alimentação (ERC) ----------------
     dict(ref="#FLG01", lib="power:PWR_FLAG", value="PWR_FLAG", at=g(24, 44), nets={"1": "GND"}),
@@ -437,7 +437,7 @@ TEXTS = [
      "J2: ordem padrão DFRobot (1 VCC verm., 2 GND preto, 3 RX amarelo, 4 TX branco)\n"
      "  -> CONFIRMAR com multímetro no lote comprado antes do layout.", g(104, 49), 1.27),
     ("Antena na borda da PCB: keep-out de cobre em TODAS as camadas\n"
-     "(zona já incluída no footprint RF_Module:ESP32-C3-WROOM-02).\n"
+     "(zona já incluída no footprint MonitorNivel:ESP32-C3-WROOM-02).\n"
      "C3 colado ao pino 3V3 do U1. GPIO3 = pino RTC (wake-up de deep sleep).", g(34, 104), 1.27),
     ("GPIO8 e GPIO2: strapping, pull-up obrigatório; não ligar cargas ao GND.\n"
      "D1 controlado por firmware no GPIO7 (ativo alto).", g(100, 100), 1.27),
