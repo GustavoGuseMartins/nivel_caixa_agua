@@ -1,6 +1,7 @@
 # Protocolo de Provisionamento BLE (rascunho — Marco 1)
 
-> Status: **proposta**. Implementação no Marco 3 (firmware) e Marco 5 (app).
+> Status: **implementado no firmware (Marco 3)**, ainda não testado em hardware.
+> App no Marco 5.
 
 ## 1. Base: provisionamento oficial do ESP-IDF
 
@@ -64,13 +65,21 @@ Gravar:
 Resposta: `{ "ok": true }` ou `{ "ok": false, "error": "INVALID_CALIBRATION" }`.
 O firmware valida `d_empty_mm > d_full_mm >= 50` e `d_empty_mm <= 4500`.
 
+> A calibração gravada via BLE vale até o aparelho receber a config do
+> backend (tópico `config`, retido), que **prevalece**. Por isso o app deve
+> também gravar a calibração no backend (`PUT /v1/devices/{id}/config`)
+> logo após o onboarding.
+
 Leitura ao vivo (assistente de calibração "usar leitura atual"):
 ```json
 { "op": "measure" }
 ```
 ```json
-{ "ok": true, "distance_mm": 412.6, "stddev_mm": 1.8, "sensor_status": "OK" }
+{ "ok": true, "sensor_status": "OK", "distance_mm": 412.6, "stddev_mm": 1.8, "age_ms": 830 }
 ```
+Durante o pareamento o firmware mede continuamente (~a cada 3 s) e devolve a
+última leitura, sem bloquear o BLE. Sem leitura ainda:
+`{ "ok": false, "error": "NO_MEASUREMENT_YET" }`.
 
 #### `claim` (escrita)
 ```json
@@ -78,7 +87,12 @@ Leitura ao vivo (assistente de calibração "usar leitura atual"):
 ```
 Resposta: `{ "ok": true }`. O firmware guarda o token em RAM e, após
 conectar ao Wi-Fi, chama `POST /v1/device-api/claim`. O token **não** é
-gravado em NVS (é de uso único e expira em 15 min).
+gravado em NVS (é de uso único e expira em 15 min). `api_base` é opcional
+(padrão no menuconfig) e precisa começar com `https://`.
+
+Se o claim falhar (`ERROR` com `CLAIM_REJECTED` ou `NO_INTERNET`), o app
+pode pedir um token novo ao backend e escrever `claim` de novo na mesma
+sessão: o firmware tenta outra vez.
 
 #### `status` (consulta periódica pelo app, ~1 s)
 ```json
@@ -92,7 +106,7 @@ gravado em NVS (é de uso único e expira em 15 min).
 | `WIFI_OK` | Associado, com IP |
 | `WIFI_AUTH_FAIL` | Senha incorreta |
 | `WIFI_NOT_FOUND` | SSID não encontrado (adicionado à spec) |
-| `CLOUD_BOUND` | Claim aceito e primeira telemetria publicada |
+| `CLOUD_BOUND` | Claim aceito e credenciais gravadas (ou aparelho já vinculado, no re-pareamento só de Wi-Fi) |
 | `ERROR` | `detail` traz o código (ex.: `CLAIM_REJECTED`, `CLAIM_EXPIRED`, `NO_INTERNET`) |
 
 > Divergência da spec: o status é **consultado** pelo app, não notificado,
@@ -119,7 +133,22 @@ App                         Backend                    Dispositivo
  |  (dispositivo encerra BLE e reinicia em operação normal)  |
 ```
 
-## 5. Modo de recuperação
+## 5. Detalhes de implementação
+- O serviço **não** para sozinho após o Wi-Fi conectar
+  (`wifi_prov_mgr_disable_auto_stop`): os endpoints continuam ativos até
+  `CLOUD_BOUND`. Depois disso o firmware espera o app ler `status` (ou 15 s),
+  encerra o BLE e **reinicia em modo normal**.
+- Senha errada ou rede não encontrada: o app pode reenviar `prov-config`
+  na mesma sessão.
+- Salt/verifier do SRP são gerados uma vez a partir do PoP (usuário
+  `wifiprov`, padrão das bibliotecas da Espressif) e ficam em cache na NVS.
+- **PoP:** lido da partição `fctry` (gravada na fábrica). Numa placa de
+  desenvolvimento sem PoP, o firmware gera um aleatório de 8 caracteres e o
+  imprime no console (`PoP de fabrica ausente; gerado...`).
+- Prazo: 5 min para aparelho já configurado (volta ao modo normal); sem
+  prazo para aparelho novo.
+
+## 6. Modo de recuperação (pendente)
 Se o aparelho já provisionado ficar **N minutos sem Wi-Fi** (proposta:
 30 min), ele abre o BLE por 10 min a cada hora, aceitando **somente**
 `prov-config` (novas credenciais), com o mesmo PoP. Calibração e claim

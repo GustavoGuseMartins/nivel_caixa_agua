@@ -11,9 +11,16 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 add_compile_options(-Wall -Wextra -Werror -Wshadow -Wdouble-promotion -fsanitize=address,undefined)
 add_link_options(-fsanitize=address,undefined)
 
+# cJSON: cópia do mesmo cJSON embutido no componente `json` do ESP-IDF
+# (third_party/cjson, licença MIT), para os testes não dependerem de rede.
+add_library(cjson STATIC third_party/cjson/cJSON.c)
+target_include_directories(cjson PUBLIC third_party/cjson)
+target_compile_options(cjson PRIVATE -w)
+
 set(COMPONENTS ${CMAKE_CURRENT_LIST_DIR}/../../components)
 add_subdirectory(${COMPONENTS}/signal_processing signal_processing)
 add_subdirectory(${COMPONENTS}/a02yyuw a02yyuw)
+add_subdirectory(${COMPONENTS}/app_core app_core)
 
 enable_testing()
 
@@ -30,3 +37,4 @@ host_test(test_burst signal_processing)
 host_test(test_temporal signal_processing)
 host_test(test_level signal_processing)
 host_test(test_event signal_processing)
+host_test(test_app_core app_core)

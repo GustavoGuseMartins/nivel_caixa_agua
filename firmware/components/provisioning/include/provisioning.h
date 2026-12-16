@@ -1,0 +1,53 @@
+/*
+ * Provisionamento via BLE (docs/ble_protocol.md).
+ *
+ * Usa o wifi_provisioning do ESP-IDF com Security 2 (SRP6a + PoP) e
+ * endpoints customizados: dev-info, calib, claim, status.
+ */
+#ifndef PROVISIONING_H
+#define PROVISIONING_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "esp_err.h"
+#include "sp_types.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** Leitura ao vivo para o assistente de calibração. */
+typedef struct {
+    bool               valid;
+    sp_sensor_status_t status;
+    float              distance_mm;
+    float              stddev_mm;
+    uint32_t           age_ms;
+} prov_live_t;
+
+typedef struct {
+    const char *device_id;
+    const char *fw_version;
+    const char *default_api_base;
+    /** Última medição (pode ser NULL). Chamado na task do BLE: deve ser rápido. */
+    void (*get_live)(prov_live_t *out, void *ctx);
+    /** Calibração recebida e validada; a aplicação persiste. */
+    esp_err_t (*on_calibration)(uint16_t d_empty_mm, uint16_t d_full_mm, void *ctx);
+    void       *ctx;
+    /** 0 = sem prazo (aparelho nunca configurado). */
+    uint32_t    timeout_s;
+} prov_config_t;
+
+/**
+ * Bloqueia até o onboarding terminar (CLOUD_BOUND) ou o prazo expirar.
+ * @return ESP_OK: concluído (reiniciar em modo normal);
+ *         ESP_ERR_TIMEOUT: prazo expirou sem concluir.
+ */
+esp_err_t prov_run(const prov_config_t *cfg);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* PROVISIONING_H */

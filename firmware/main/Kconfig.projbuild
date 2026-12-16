@@ -1,26 +1,57 @@
 menu "Monitor de Nivel"
 
-    config NIVEL_D_EMPTY_MM
-        int "Distancia sensor -> fundo (0%), mm"
-        range 51 4500
-        default 1000
-
-    config NIVEL_D_FULL_MM
-        int "Distancia sensor -> nivel maximo (100%), mm"
-        range 50 4499
-        default 200
+    config NIVEL_API_BASE_URL
+        string "URL base da API (HTTPS)"
+        default "https://api.example.com"
+        help
+            Usada no vinculo (claim) quando o app nao informar outra, e no OTA.
 
     config NIVEL_BURST_SAMPLES
         int "Amostras por rajada"
         range 15 21
         default 15
 
-    config NIVEL_MEASURE_INTERVAL_S
-        int "Intervalo entre medicoes locais (s)"
-        range 1 900
-        default 5
+    config NIVEL_PAIRING_TIMEOUT_S
+        int "Prazo do pareamento BLE para aparelho ja configurado (s)"
+        range 60 3600
+        default 300
+
+    config NIVEL_OTA_ROLLBACK_TIMEOUT_S
+        int "Prazo para imagem nova confirmar saude (s)"
+        range 120 3600
+        default 600
         help
-            Na bancada, um intervalo curto facilita a validacao. Em operacao
-            a proposta e medir a cada 30-60 s e transmitir a cada 5-15 min.
+            Sem conexao com o broker nesse prazo, volta para a imagem anterior.
+
+    config NIVEL_OTA_CHECK_INTERVAL_H
+        int "Intervalo entre checagens de OTA (h)"
+        range 1 168
+        default 24
+
+    menu "Desenvolvimento"
+
+        config NIVEL_BENCH_MODE
+            bool "Modo bancada (so sensor e console, sem Wi-Fi/BLE)"
+            default n
+
+        config NIVEL_BENCH_INTERVAL_S
+            int "Intervalo entre medicoes no modo bancada (s)"
+            depends on NIVEL_BENCH_MODE
+            range 1 900
+            default 5
+
+        config NIVEL_DEV_MQTT_URI
+            string "URI MQTT de desenvolvimento (vazio = usar claim)"
+            default ""
+            help
+                Ex.: mqtts://broker.local:8883. Se preenchido e o aparelho
+                nao tiver credenciais, estas sao gravadas no boot. Use so em
+                desenvolvimento, antes do backend do Marco 4.
+
+        config NIVEL_DEV_DEVICE_SECRET
+            string "Senha MQTT de desenvolvimento"
+            default ""
+
+    endmenu
 
 endmenu

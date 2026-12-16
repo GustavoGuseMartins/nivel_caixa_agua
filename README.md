@@ -8,9 +8,15 @@ Monorepo do ecossistema de software: firmware (ESP32-C3), backend e app.
 /firmware           ESP-IDF v5.5 (ESP32-C3-WROOM-02-N4)
   /components
     /signal_processing  núcleo portátil (C99): filtros, nível, volume, eventos
+    /app_core           lógica portátil: botão, envio, backoff, telemetria, config
     /a02yyuw            parser (portátil) + driver UART do sensor
-  /main                 app de bancada (Marco 2)
-  /test/host            testes em host do núcleo portátil
+    /board_io           LED e botão
+    /storage            NVS (config, credenciais, PoP)
+    /connectivity       Wi-Fi/SNTP, MQTT/TLS, claim HTTPS
+    /ota                OTA HTTPS com SHA-256 e rollback
+    /provisioning       BLE (Security 2) para onboarding
+  /main                 modos de boot, laço da aplicação, medição, bancada
+  /test/host            testes em host da parte portátil
 /software
   /backend          API + ingestão + alertas (Marco 4)
   /mobile           app React Native (Marco 5)
@@ -23,7 +29,7 @@ Monorepo do ecossistema de software: firmware (ESP32-C3), backend e app.
 |---|---|---|
 | 1 | Estrutura, contratos e documentação | ✅ rascunho |
 | 2 | Driver A02YYUW, pipeline de sinal, nível/volume, testes em host | ✅ (falta validar em bancada) |
-| 3 | Botão/LED, BLE + NVS, Wi-Fi/MQTT, WDT, OTA | ⏳ |
+| 3 | Botão/LED, BLE + NVS, Wi-Fi/MQTT, WDT, OTA | ✅ compila; falta testar em placa |
 | 4 | Backend e motor de alertas | ⏳ |
 | 5 | App React Native | ⏳ |
 
