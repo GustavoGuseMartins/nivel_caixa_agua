@@ -14,7 +14,7 @@ especificação original (`software_monitor_nivel_v0.md`) e as questões em aber
 | D5 | Idioma | Código e identificadores em inglês; docs, app e mensagens em pt-BR. | **Decidido** |
 | D6 | Firmware | ESP-IDF **v5.5.x** puro (CMake/`idf.py`), sem PlatformIO. | Proposto |
 | D7 | Telemetria | MQTT 3.1.1/5 sobre TLS (porta 8883). Dá canal de volta (config/OTA) e *Last Will* para detectar queda de energia em ~1–2 min. | Proposto |
-| D8 | Backend | Node.js + TypeScript (Fastify), PostgreSQL + TimescaleDB, broker Mosquitto com auth/ACL via backend. Tipos gerados dos JSON Schemas e compartilhados com o app. | Proposto |
+| D8 | Backend | Node.js 22 + TypeScript (Fastify 5, `pg` com SQL puro), PostgreSQL 16 + TimescaleDB, Mosquitto 2 com plugin *dynamic security* administrado pelo backend. Tipos gerados dos JSON Schemas. Ver seção 5. | Implementado |
 | D9 | Provisionamento BLE | Componente oficial de provisionamento do ESP-IDF com **Security 2** (SRP6a + PoP na etiqueta) e endpoints customizados. Ver `ble_protocol.md`. | Proposto |
 | D10 | Push | FCM para Android e iOS (APNs via FCM). | Proposto |
 | D11 | Filtro temporal | Kalman 1D (aceita `dt` variável e usa a variância da rajada); EMA disponível como alternativa. | Proposto |
@@ -146,9 +146,118 @@ contador de erros de checksum na telemetria vão mostrar se isso basta.
 | Upload do coredump | A partição grava o crash; falta enviar para a nuvem no boot seguinte. |
 | Temperatura do chip na telemetria | Não implementado. |
 
-## 5. Questões técnicas abertas
+## 5. Backend
 
-### 5.1 Deriva térmica × alerta de queda anormal
+### Componentes (`/software/backend`)
+
+| Pasta | Papel |
+|---|---|
+| `src/domain` | Funções puras: nível/volume (porta de `sp_level.c`, mesmos casos de teste), **motor de alertas**, semver, validação dos contratos (Ajv com os JSON Schemas de `/contracts`), leitura do `esp_app_desc` do `.bin`. |
+| `src/services` | Regras com banco: contas e sessões, vínculo, config, comandos, histórico, ingestão MQTT, OTA. |
+| `src/broker` | Porta `BrokerPort` (memória nos testes, mqtt.js em produção) e administração do dynsec. |
+| `src/push` | `PushSender`: FCM (firebase-admin) em produção, log em desenvolvimento. |
+| `src/routes` | HTTP (Fastify), conforme `contracts/openapi.yaml`. |
+| `src/cli` | `mqtt-init` (cria o `dynamic-security.json` inicial) e `publish-firmware`. |
+| `deploy/` | Docker Compose da VPS: TimescaleDB, Mosquitto (TLS 8883), API, Caddy (HTTPS automático). |
+
+Um único processo (HTTP + ponte MQTT + job de offline a cada 60 s). Para
+mais de uma instância, o job e a assinatura MQTT precisariam de *leader
+election* ou *shared subscriptions*; não é necessário na V0.
+
+### Autenticação
+- **App**: access token JWT (15 min) + refresh token opaco (60 dias,
+  guardado como SHA-256) com **rotação**; reuso de um refresh já usado
+  revoga todas as sessões do usuário. Senhas com scrypt. Rate limit por IP
+  nas rotas públicas.
+- **Dispositivo**: no vínculo, o backend gera `device_secret` (256 bits,
+  guardado como SHA-256) e cria no Mosquitto um cliente com
+  `username = client id = device_id` e um papel próprio `device-{id}`.
+  O mesmo segredo autentica o OTA por HTTP Basic.
+- **ACL por papel próprio**: o dynsec do Mosquitto 2.0.x **não** substitui
+  `%u`/`%c` nas ACLs (verificado com 2.0.18 no teste ponta a ponta), então
+  cada aparelho tem um papel com seus 6 tópicos literais. O teste
+  `mosquitto.e2e.test.ts` confirma que um aparelho não assina nem publica
+  em tópicos de outro.
+- **Conta do backend no broker**: nasce pronta no `dynamic-security.json`
+  gerado por `mqtt-init`. Em execução o backend não altera o próprio papel:
+  no 2.0.18, mudar um papel do cliente que envia o comando o desconecta no
+  meio da operação e o broker deixa de aceitar conexões.
+
+### Vínculo (claim)
+1. App: `POST /v1/devices/claim-tokens` → token de 15 min, uso único
+   (guardado como SHA-256).
+2. Firmware (após o Wi-Fi): `POST /v1/device-api/claim`. Numa transação:
+   consome o token, cria/atualiza o dispositivo, cria a config padrão e a
+   credencial MQTT. Se o broker falhar, nada é gravado e o token continua
+   válido para o firmware tentar de novo.
+3. Se o dono mudou, telemetria, alertas e config do dono anterior são
+   apagados; a config volta ao padrão com `config_version` maior, para o
+   firmware aplicar.
+
+### Ingestão
+- `device_id` do payload deve ser igual ao do tópico; só aparelhos
+  vinculados; mensagens do mesmo aparelho são processadas em ordem.
+- `timestamp` nulo ou mais de 5 min no futuro → hora de recebimento (o
+  original fica em `extra.device_timestamp`).
+- O nível é **recalculado** de `distance_mm` com a calibração do backend;
+  o valor do aparelho fica em `device_level_pct`.
+- Reentregas QoS 1 são descartadas pelo índice único
+  `(device_id, ts, boot_count, seq)` e não disparam alerta de novo.
+- Leituras atrasadas (buffer offline do firmware) entram no histórico mas
+  não reavaliam alertas nem sobrescrevem a "última leitura".
+- Status retido recebido quando o backend (re)assina atualiza o estado da
+  conexão, mas não conta como "visto agora".
+
+### Alertas
+Motor em funções puras (`src/domain/alerts.ts`); o estado por aparelho fica
+em `alert_state` (jsonb, lido com `FOR UPDATE`). Os alertas são gravados na
+transação da leitura e o push é enviado depois do COMMIT; tokens que o FCM
+declara inválidos são apagados.
+
+| Alerta | Regra |
+|---|---|
+| `LOW_LEVEL` | nível ≤ limite; rearma só em nível ≥ limite + histerese; no máximo 1 por hora. |
+| `SENSOR_FAILURE` | 3 leituras não-OK seguidas; 1 por episódio. Falha **nunca** vira nível 0 %. |
+| `ABNORMAL_DROP` | *Alerta de queda anormal de nível*: na janela noturna, no fuso do usuário (pode cruzar a meia-noite), pico da noite − nível atual ≥ limiar (padrão 6 pontos) **sustentado por 30 min**; 1 por noite; leituras não-OK ignoradas. Uma descarga que a boia repõe em minutos não dispara. |
+| `DEVICE_OFFLINE` | sem mensagens há mais de 60 min (job); o *Last Will* só atualiza o estado na tela. 1 por episódio. |
+| `DEVICE_BACK_ONLINE` | primeira mensagem depois de um `DEVICE_OFFLINE`. |
+
+Regra de UX: o texto fala em "queda anormal de nível" e "consumo fora do
+padrão" e não promete detectar vazamento (com a boia aberta, a reposição
+mascara vazamentos pequenos).
+
+### Configuração e comandos
+- `PUT /config` usa concorrência otimista: o corpo traz a `config_version`
+  lida; se outro aparelho salvou antes, responde 409. O backend grava
+  versão + 1 e publica **retido** em `v1/devices/{id}/config`. O ack do
+  firmware (`config/ack`) é registrado e exibido no app
+  (`config_acked_version`, `config_error`).
+- `POST /commands` (`reboot`, `measure_now`, `ota_check`) responde 409 se o
+  aparelho estiver offline: sem sessão persistente o comando se perderia,
+  ou chegaria horas depois.
+
+### OTA
+`npm run firmware:publish -- monitor_nivel.bin [stable|beta]` lê a versão
+de dentro do binário (`esp_app_desc`), recusa projeto errado ou imagem
+maior que a partição, copia como `monitor_nivel-<versão>.bin` e registra
+SHA-256 e tamanho. O canal beta recebe também releases estáveis mais
+novas. O Caddy serve os binários com cache imutável.
+
+## 6. Pendências do backend
+
+| Item | Situação |
+|---|---|
+| Deploy real na VPS | Compose, `mosquitto.conf` (validado com TLS localmente) e Caddyfile prontos; não foram executados com Docker (sem daemon no ambiente de desenvolvimento). |
+| Renovação do certificado MQTT | O entrypoint do Mosquitto copia o certificado do Caddy e reinicia o broker quando ele muda (verifica a cada hora); os aparelhos reconectam com backoff. |
+| Recuperação de senha / verificação de e-mail | Não implementado (precisa de provedor de e-mail). |
+| Exclusão de conta (LGPD) | Não implementado. |
+| Agregados contínuos do Timescale | Adiados: com compressão, o volume da V0 não exige. A consulta usa `date_bin` no fuso do usuário. |
+| Comandos com confirmação na API | O ack do firmware só vai para o log; o app ainda não vê o resultado. |
+| Várias instâncias do backend | Fora do escopo da V0 (ver "Componentes"). |
+
+## 7. Questões técnicas abertas
+
+### 7.1 Deriva térmica × alerta de queda anormal
 A velocidade do som varia ≈ 0,18 %/°C. Se o sensor não compensar
 internamente, o resfriamento noturno **aumenta** a distância medida, o que
 parece uma queda de nível justamente na janela do alerta:
@@ -161,22 +270,24 @@ parece uma queda de nível justamente na janela do alerta:
 Enquanto não houver validação de bancada (câmara/estufa ou caixa real com
 termômetro):
 - a queda brusca local fica **desativada** (`rapid_drop_threshold_pct = 0`);
-- o alerta noturno no backend exige queda **monotônica** e sustentada na
-  janela, e não só a diferença entre dois pontos;
+- o alerta noturno no backend exige que a queda em relação ao pico da noite
+  se **sustente por 30 min**, e não só a diferença entre dois pontos; o
+  limiar padrão (6 pontos) fica acima do erro de ~2 % de uma variação de
+  10 °C;
 - a telemetria pode ganhar a temperatura interna do chip como referência
   grosseira.
 
-### 5.2 Modo de saída do A02YYUW
+### 7.2 Modo de saída do A02YYUW
 O pino RX do sensor (nosso GPIO5) define processado × tempo real, e há uma
 variante "UART controlled". O driver suporta os três modos; o padrão é
 **processado** (TX em repouso alto). Confirmar com o lote recebido.
 
-### 5.3 Retorno do sensor sem eco / abaixo da zona cega
+### 7.3 Retorno do sensor sem eco / abaixo da zona cega
 Ainda não se sabe o que o A02YYUW envia sem eco (0? 0xFFFF? nada?). Hoje
 qualquer valor fora de `[30, 4500]` é tratado como fora de faixa. Validar
 em bancada.
 
-## 6. Divergências em relação à especificação original
+## 8. Divergências em relação à especificação original
 
 | Item da spec | Mudança | Motivo |
 |---|---|---|
@@ -192,9 +303,10 @@ em bancada.
 | — | Reset de fábrica (botão 10 s) | Trocar de dono / limpar credenciais. |
 | — | BLE de recuperação automático após N min sem Wi-Fi (só troca de credenciais, com PoP) | Troca de senha do roteador sem subir no telhado. |
 
-## 7. Custos e volume de dados
+## 9. Custos e volume de dados
 1000 dispositivos enviando a cada 5 min = 288 mil linhas/dia (~1 GB/mês sem
 compressão). Mitigação:
 - `report_deadband_pct` + `heartbeat_interval_s` (envia só se mudou);
-- TimescaleDB com compressão, dado bruto por 90 dias e agregados
-  contínuos (15 min / 1 h / 1 d) mantidos indefinidamente.
+- TimescaleDB (migração `002`, opcional): hypertable com compressão após
+  7 dias e retenção de 400 dias do dado bruto. Agregados contínuos ficam
+  para quando o volume pedir.

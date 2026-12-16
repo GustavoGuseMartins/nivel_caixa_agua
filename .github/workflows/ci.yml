@@ -42,3 +42,35 @@ jobs:
           python-version: "3.12"
       - run: pip install jsonschema openapi-spec-validator pyyaml
       - run: python contracts/validate.py
+
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: nivel_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/nivel_test
+    defaults:
+      run:
+        working-directory: software/backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: software/backend/package-lock.json
+      - name: Mosquitto (teste ponta a ponta com dynamic security)
+        run: sudo apt-get update && sudo apt-get install -y mosquitto && sudo systemctl stop mosquitto || true
+      - run: npm ci
+      - name: Tipos gerados dos contratos estão atualizados
+        run: npm run gen:types && git diff --exit-code src/generated
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

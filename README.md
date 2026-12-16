@@ -18,7 +18,8 @@ Monorepo do ecossistema de software: firmware (ESP32-C3), backend e app.
   /main                 modos de boot, laço da aplicação, medição, bancada
   /test/host            testes em host da parte portátil
 /software
-  /backend          API + ingestão + alertas (Marco 4)
+  /backend          API, ingestão MQTT, alertas, push e OTA (Node/TypeScript)
+    /deploy         Docker Compose da VPS (TimescaleDB, Mosquitto, API, Caddy)
   /mobile           app React Native (Marco 5)
 /hardware           esquemático KiCad, especificação e BOM (ver hardware/README.md)
 ```
@@ -30,7 +31,7 @@ Monorepo do ecossistema de software: firmware (ESP32-C3), backend e app.
 | 1 | Estrutura, contratos e documentação | ✅ rascunho |
 | 2 | Driver A02YYUW, pipeline de sinal, nível/volume, testes em host | ✅ (falta validar em bancada) |
 | 3 | Botão/LED, BLE + NVS, Wi-Fi/MQTT, WDT, OTA | ✅ compila; falta testar em placa |
-| 4 | Backend e motor de alertas | ⏳ |
+| 4 | Backend, motor de alertas, push, OTA e deploy | ✅ testado (unidade, Postgres e Mosquitto reais); deploy na VPS pendente |
 | 5 | App React Native | ⏳ |
 
 Decisões e questões abertas: [`docs/architecture.md`](docs/architecture.md).
@@ -51,6 +52,12 @@ Validação dos contratos:
 
 ```bash
 pip install jsonschema openapi-spec-validator pyyaml && python contracts/validate.py
+```
+
+Backend (detalhes em [`software/backend/README.md`](software/backend/README.md)):
+
+```bash
+cd software/backend && npm install && DATABASE_URL=postgres://postgres@localhost:5432/nivel_test npm test
 ```
 
 Compilar e gravar o firmware (com ESP-IDF v5.5 instalado e exportado):

@@ -1,0 +1,17 @@
+# HTTPS automático (Let's Encrypt) para a API e para o domínio do MQTT.
+{$API_DOMAIN} {
+	encode gzip
+	# Binários de firmware servidos direto do volume (HTTPS, cache imutável:
+	# o nome do arquivo inclui a versão).
+	handle_path /firmware/* {
+		root * /srv/firmware
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+	reverse_proxy api:3000
+}
+
+# Só existe para o Caddy emitir/renovar o certificado usado pelo Mosquitto (8883).
+{$MQTT_DOMAIN} {
+	respond 404
+}

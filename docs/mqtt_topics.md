@@ -1,8 +1,12 @@
-# Tópicos MQTT (rascunho — Marco 1)
+# Tópicos MQTT
 
 Broker com TLS na porta 8883. Autenticação: `username = device_id`,
-`password = device_secret` (emitido no claim). A ACL permite a cada
-dispositivo publicar e assinar **apenas** sob `v1/devices/{seu device_id}/`.
+`password = device_secret` (emitido no claim) e **client id = device_id**
+(o broker recusa outro client id). Cada dispositivo tem no Mosquitto um
+papel próprio (`device-{id}`) que só permite publicar e assinar os tópicos
+literais de `v1/devices/{seu device_id}/` da tabela abaixo; o backend cria
+o papel no vínculo e o apaga ao desvincular (ver `docs/architecture.md`,
+seção 5).
 
 | Tópico | Direção | QoS | Retido | Payload |
 |---|---|---|---|---|
