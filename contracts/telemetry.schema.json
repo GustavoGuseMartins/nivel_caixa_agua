@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nivel.local/contracts/telemetry.schema.json",
+  "title": "Telemetry",
+  "description": "Mensagem de telemetria dispositivo -> backend (MQTT v1/devices/{device_id}/telemetry). Campos além do núcleo da especificação são opcionais; propriedades desconhecidas são aceitas e ignoradas pelo backend para permitir evolução do firmware sem quebrar a ingestão.",
+  "type": "object",
+  "required": ["device_id", "timestamp", "distance_mm", "level_pct", "rssi", "sensor_status", "fw_version"],
+  "properties": {
+    "device_id": {
+      "type": "string",
+      "description": "Prefixo do tipo de placa + MAC completo (12 dígitos hex, minúsculos).",
+      "pattern": "^[a-z0-9]+_[0-9a-f]{12}$",
+      "examples": ["esp32c3_a0b1c2d3e4f5"]
+    },
+    "timestamp": {
+      "type": ["integer", "null"],
+      "description": "Unix epoch em segundos (UTC), após SNTP. null se o relógio ainda não foi sincronizado; o backend usa então received_at.",
+      "minimum": 1700000000
+    },
+    "distance_mm": {
+      "type": ["number", "null"],
+      "description": "Distância filtrada sensor -> superfície. null quando sensor_status != OK.",
+      "minimum": 0,
+      "maximum": 10000
+    },
+    "level_pct": {
+      "type": ["number", "null"],
+      "description": "Nível calculado pelo dispositivo com a calibração local. Informativo: o backend recalcula a partir de distance_mm. null quando sensor_status != OK (nunca reportar 0 % por falha).",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "rssi": {
+      "type": "integer",
+      "description": "RSSI do Wi-Fi em dBm.",
+      "minimum": -127,
+      "maximum": 0
+    },
+    "sensor_status": {
+      "type": "string",
+      "enum": ["OK", "SENSOR_TIMEOUT", "CHECKSUM_ERROR", "OUT_OF_RANGE"]
+    },
+    "fw_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+([-+][0-9A-Za-z.-]+)?$"
+    },
+
+    "event": {
+      "type": "string",
+      "description": "Motivo do envio.",
+      "enum": ["periodic", "critical", "boot", "shutdown"],
+      "default": "periodic"
+    },
+    "critical_reasons": {
+      "type": "array",
+      "description": "Presente quando event == critical.",
+      "items": { "type": "string", "enum": ["LOW_LEVEL", "LOW_LEVEL_CLEARED", "RAPID_DROP"] },
+      "uniqueItems": true
+    },
+    "seq": {
+      "type": "integer",
+      "description": "Contador de mensagens desde o boot (detecta perda e duplicata).",
+      "minimum": 0
+    },
+    "boot_count": { "type": "integer", "minimum": 0 },
+    "reset_reason": {
+      "type": "string",
+      "description": "esp_reset_reason() do último boot, ex.: POWERON, BROWNOUT, TASK_WDT, PANIC, SW, DEEPSLEEP."
+    },
+    "uptime_s": { "type": "integer", "minimum": 0 },
+    "free_heap": { "type": "integer", "minimum": 0, "description": "Bytes livres (soak test)." },
+    "min_free_heap": { "type": "integer", "minimum": 0 },
+    "valid_samples": { "type": "integer", "minimum": 0, "maximum": 32 },
+    "stddev_mm": { "type": ["number", "null"], "minimum": 0 },
+    "chip_temp_c": {
+      "type": "number",
+      "description": "Temperatura interna do ESP32-C3 em °C (sensor do chip). Fica alguns graus acima do ambiente com o Wi-Fi ligado; serve para correlacionar a deriva da medida com o calor, não como termômetro. Ausente se a leitura falhar.",
+      "minimum": -40,
+      "maximum": 125
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "sensor_status": { "const": "OK" } } },
+      "then": { "properties": { "distance_mm": { "type": "number" }, "level_pct": { "type": "number" } } },
+      "else": { "properties": { "distance_mm": { "type": "null" }, "level_pct": { "type": "null" } } }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "device_id": "esp32c3_a0b1c2d3e4f5",
+  "timestamp": 1734315600,
+  "distance_mm": 420,
+  "level_pct": 68.5,
+  "rssi": -64,
+  "sensor_status": "OK",
+  "fw_version": "0.1.0",
+  "event": "periodic",
+  "seq": 1532,
+  "boot_count": 4,
+  "reset_reason": "POWERON",
+  "uptime_s": 91920,
+  "free_heap": 154320,
+  "min_free_heap": 131072,
+  "valid_samples": 15,
+  "stddev_mm": 2.4,
+  "chip_temp_c": 38.5
+}

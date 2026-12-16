@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  firmware-host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: cmake -S firmware/test/host -B build/host-tests && cmake --build build/host-tests -j
+      - name: Test
+        run: ctest --test-dir build/host-tests --output-on-failure
+
+  firmware-build:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.7
+    steps:
+      - uses: actions/checkout@v4
+      - name: idf.py build
+        shell: bash
+        run: |
+          . $IDF_PATH/export.sh
+          cd firmware
+          idf.py build
+      - name: idf.py build (perfil assinado, sem assinar)
+        shell: bash
+        run: |
+          . $IDF_PATH/export.sh
+          cd firmware
+          idf.py -B build-signed -D SDKCONFIG=build-signed/sdkconfig -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.signed" build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          # O .elf decodifica os coredumps desta versão: guarde-o junto do .bin.
+          path: |
+            firmware/build/monitor_nivel.bin
+            firmware/build/monitor_nivel.elf
+            firmware/build/bootloader/bootloader.bin
+            firmware/build/partition_table/partition-table.bin
+            firmware/build-signed/monitor_nivel.bin
+            firmware/build-signed/monitor_nivel.elf
+
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install jsonschema openapi-spec-validator pyyaml
+      - run: python contracts/validate.py
+
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: nivel_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/nivel_test
+    defaults:
+      run:
+        working-directory: software/backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: software/backend/package-lock.json
+      - name: Mosquitto (teste ponta a ponta com dynamic security)
+        run: sudo apt-get update && sudo apt-get install -y mosquitto && sudo systemctl stop mosquitto || true
+      - run: npm ci
+      - name: Tipos gerados dos contratos estão atualizados
+        run: npm run gen:types && git diff --exit-code src/generated ../mobile/src/contracts
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: software/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: software/mobile/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test -- --ci
+      - name: Bundle JS (Android e iOS)
+        run: npm run export:check
+        env:
+          EXPO_OFFLINE: "1"

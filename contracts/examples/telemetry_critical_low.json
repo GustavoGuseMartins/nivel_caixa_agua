@@ -1,0 +1,12 @@
+{
+  "device_id": "esp32c3_a0b1c2d3e4f5",
+  "timestamp": 1734319800,
+  "distance_mm": 860.2,
+  "level_pct": 17.5,
+  "rssi": -63,
+  "sensor_status": "OK",
+  "fw_version": "0.1.0",
+  "event": "critical",
+  "critical_reasons": ["LOW_LEVEL"],
+  "seq": 1540
+}

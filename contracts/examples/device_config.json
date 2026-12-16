@@ -1,0 +1,21 @@
+{
+  "config_version": 3,
+  "calibration": { "d_empty_mm": 1000, "d_full_mm": 200 },
+  "geometry": { "type": "frustum", "a_mm": 950, "b_mm": 1230, "nominal_liters": 1000 },
+  "report_interval_s": 600,
+  "measure_interval_s": 60,
+  "report_deadband_pct": 1,
+  "heartbeat_interval_s": 1800,
+  "low_level_threshold_pct": 20,
+  "hysteresis_pct": 5,
+  "rapid_drop_threshold_pct": 0,
+  "rapid_drop_window_s": 1800,
+  "abnormal_drop": {
+    "enabled": true,
+    "threshold_pct": 6,
+    "night_window_start": "01:00",
+    "night_window_end": "05:00"
+  },
+  "timezone": "America/Sao_Paulo",
+  "ota_channel": "stable"
+}

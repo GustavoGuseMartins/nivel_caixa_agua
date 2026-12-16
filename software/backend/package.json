@@ -1,0 +1,40 @@
+{
+  "name": "@nivel/backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Backend do Monitor de Nível V0: API, ingestão MQTT, alertas, push e OTA",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.build.json && cp -r src/db/migrations dist/db/",
+    "start": "node dist/server.js",
+    "migrate": "tsx src/db/migrate.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "gen:types": "tsx scripts/gen-types.ts",
+    "firmware:publish": "tsx src/cli/publish-firmware.ts",
+    "mqtt:init": "tsx src/cli/mqtt-init.ts"
+  },
+  "dependencies": {
+    "@fastify/jwt": "^10.2.9",
+    "@fastify/rate-limit": "^11.3.0",
+    "@fastify/static": "^11.0.0",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "fastify": "^5.12.10",
+    "firebase-admin": "^14.7.0",
+    "mqtt": "^5.18.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "json-schema-to-typescript": "^16.0.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

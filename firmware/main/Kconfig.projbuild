@@ -1,0 +1,75 @@
+menu "Monitor de Nivel"
+
+    config NIVEL_API_BASE_URL
+        string "URL base da API (HTTPS)"
+        default "https://api.example.com"
+        help
+            Usada no vinculo (claim) quando o app nao informar outra, e no OTA.
+
+    config NIVEL_BURST_SAMPLES
+        int "Amostras por rajada"
+        range 15 21
+        default 15
+
+    config NIVEL_PAIRING_TIMEOUT_S
+        int "Prazo do pareamento BLE para aparelho ja configurado (s)"
+        range 60 3600
+        default 300
+
+    config NIVEL_RECOVERY_AFTER_MIN
+        int "Minutos sem Wi-Fi ate abrir o BLE de recuperacao (0 = desativado)"
+        range 0 1440
+        default 30
+        help
+            Aparelho ja configurado que fica este tempo sem Wi-Fi reinicia com
+            o BLE aberto, aceitando so novas credenciais de Wi-Fi.
+
+    config NIVEL_RECOVERY_WINDOW_MIN
+        int "Duracao da janela de recuperacao BLE (min)"
+        range 2 60
+        default 10
+
+    config NIVEL_RECOVERY_RETRY_MIN
+        int "Minutos tentando o Wi-Fi antigo entre janelas de recuperacao"
+        range 5 1440
+        default 50
+
+    config NIVEL_OTA_ROLLBACK_TIMEOUT_S
+        int "Prazo para imagem nova confirmar saude (s)"
+        range 120 3600
+        default 600
+        help
+            Sem conexao com o broker nesse prazo, volta para a imagem anterior.
+
+    config NIVEL_OTA_CHECK_INTERVAL_H
+        int "Intervalo entre checagens de OTA (h)"
+        range 1 168
+        default 24
+
+    menu "Desenvolvimento"
+
+        config NIVEL_BENCH_MODE
+            bool "Modo bancada (so sensor e console, sem Wi-Fi/BLE)"
+            default n
+
+        config NIVEL_BENCH_INTERVAL_S
+            int "Intervalo entre medicoes no modo bancada (s)"
+            depends on NIVEL_BENCH_MODE
+            range 1 900
+            default 5
+
+        config NIVEL_DEV_MQTT_URI
+            string "URI MQTT de desenvolvimento (vazio = usar claim)"
+            default ""
+            help
+                Ex.: mqtts://broker.local:8883. Se preenchido e o aparelho
+                nao tiver credenciais, estas sao gravadas no boot. Use so em
+                desenvolvimento, antes do backend do Marco 4.
+
+        config NIVEL_DEV_DEVICE_SECRET
+            string "Senha MQTT de desenvolvimento"
+            default ""
+
+    endmenu
+
+endmenu

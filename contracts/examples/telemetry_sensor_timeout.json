@@ -1,0 +1,12 @@
+{
+  "device_id": "esp32c3_a0b1c2d3e4f5",
+  "timestamp": 1734316200,
+  "distance_mm": null,
+  "level_pct": null,
+  "rssi": -66,
+  "sensor_status": "SENSOR_TIMEOUT",
+  "fw_version": "0.1.0",
+  "event": "periodic",
+  "seq": 1533,
+  "valid_samples": 0
+}

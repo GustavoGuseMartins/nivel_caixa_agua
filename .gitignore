@@ -6,3 +6,29 @@ fp-info-cache
 _autosave-*
 *.bak
 __pycache__/
+
+# Builds
+build/
+firmware/build/
+firmware/build-signed/
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/managed_components/
+firmware/dependencies.lock
+
+# Node / React Native
+node_modules/
+dist/
+
+# Python
+.venv/
+
+# Editor / SO
+.vscode/
+.idea/
+.DS_Store
+
+# Segredos
+.env
+*.pem
+*.key

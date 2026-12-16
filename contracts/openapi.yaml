@@ -1,0 +1,586 @@
+openapi: 3.1.0
+info:
+  title: Monitor de Nível — API V0
+  version: 0.2.0
+  description: |
+    API HTTPS do backend (implementada em software/backend).
+
+    Erros seguem `{ "error": "CODIGO", "message": "...", "details"?: [...] }`.
+
+    Dois públicos:
+    - **App** (`/v1/auth`, `/v1/me`, `/v1/devices`): autenticação por JWT (Bearer).
+    - **Dispositivo** (`/v1/device-api`): autenticação HTTP Basic com as
+      credenciais emitidas no vínculo (`device_id` + `device_secret`).
+
+    A telemetria trafega por MQTT (ver docs/mqtt_topics.md); o schema JSON
+    da mensagem está em contracts/telemetry.schema.json.
+servers:
+  - url: https://api.example.com
+security:
+  - userJwt: []
+
+paths:
+  /v1/auth/register:
+    post:
+      tags: [auth]
+      security: []
+      summary: Cria conta de usuário
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, name]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                name: { type: string, maxLength: 120 }
+      responses:
+        "201": { $ref: "#/components/responses/Tokens" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+
+  /v1/auth/login:
+    post:
+      tags: [auth]
+      security: []
+      summary: Login com e-mail e senha
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/Tokens" }
+        "401": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+
+  /v1/auth/refresh:
+    post:
+      tags: [auth]
+      security: []
+      summary: Troca refresh token por novo par de tokens
+      description: |
+        Rotação: cada refresh token vale uma vez. Reapresentar um token já
+        usado revoga todas as sessões do usuário (indício de vazamento).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/Tokens" }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /v1/auth/logout:
+    post:
+      tags: [auth]
+      security: []
+      summary: Revoga o refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        "204": { description: Revogado }
+
+  /v1/me:
+    get:
+      tags: [me]
+      summary: Dados do usuário logado
+      responses:
+        "200":
+          description: Usuário
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, email, name]
+                properties:
+                  id: { type: string, format: uuid }
+                  email: { type: string }
+                  name: { type: string }
+
+  /v1/me/push-tokens/{token}:
+    delete:
+      tags: [me]
+      summary: Remove token de push (logout no aparelho)
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Removido }
+
+  /v1/me/push-tokens:
+    post:
+      tags: [me]
+      summary: Registra token de push (FCM) do aparelho celular
+      description: Um token pertence a um único usuário; registrar de novo transfere.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, platform]
+              properties:
+                token: { type: string }
+                platform: { type: string, enum: [android, ios] }
+      responses:
+        "204": { description: Registrado }
+
+  /v1/devices/claim-tokens:
+    post:
+      tags: [devices]
+      summary: Emite token temporário de vínculo para o onboarding BLE
+      description: |
+        O app chama antes do provisionamento e envia o `claim_token` ao
+        dispositivo via BLE. O token expira em 15 minutos e é de uso único.
+      responses:
+        "201":
+          description: Token emitido
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [claim_token, expires_at]
+                properties:
+                  claim_token: { type: string }
+                  expires_at: { type: string, format: date-time }
+
+  /v1/devices:
+    get:
+      tags: [devices]
+      summary: Lista dispositivos do usuário
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/DeviceSummary" }
+
+  /v1/devices/{device_id}:
+    parameters:
+      - $ref: "#/components/parameters/DeviceId"
+    get:
+      tags: [devices]
+      summary: Detalhe do dispositivo e última leitura
+      responses:
+        "200":
+          description: Dispositivo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceSummary" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [devices]
+      summary: Renomeia o dispositivo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 60 }
+      responses:
+        "200":
+          description: Atualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceSummary" }
+    delete:
+      tags: [devices]
+      summary: Desvincula o dispositivo da conta
+      description: Apaga histórico, alertas e config e revoga a credencial MQTT.
+      responses:
+        "204": { description: Desvinculado }
+
+  /v1/devices/{device_id}/config:
+    parameters:
+      - $ref: "#/components/parameters/DeviceId"
+    get:
+      tags: [devices]
+      summary: Configuração atual
+      responses:
+        "200":
+          description: Configuração
+          content:
+            application/json:
+              schema: { $ref: "./device_config.schema.json" }
+    put:
+      tags: [devices]
+      summary: Substitui a configuração (backend incrementa config_version e publica no MQTT)
+      description: |
+        Concorrência otimista: `config_version` no corpo deve ser a versão
+        atual (a do GET). Se outro aparelho salvou antes, responde 409 e o
+        app deve recarregar. Além do schema, exige `d_empty_mm > d_full_mm`,
+        `measure_interval_s <= report_interval_s`, `b_mm` para geometria
+        não cilíndrica e fuso IANA válido.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "./device_config.schema.json" }
+      responses:
+        "200":
+          description: Configuração salva
+          content:
+            application/json:
+              schema: { $ref: "./device_config.schema.json" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /v1/devices/{device_id}/commands:
+    parameters:
+      - $ref: "#/components/parameters/DeviceId"
+    post:
+      tags: [devices]
+      summary: Envia comando ao dispositivo (MQTT v1/devices/{id}/cmd)
+      description: Recusado com 409 se o dispositivo estiver offline.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cmd]
+              properties:
+                cmd: { type: string, enum: [reboot, measure_now, ota_check] }
+      responses:
+        "202":
+          description: Publicado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, cmd]
+                properties:
+                  id: { type: string }
+                  cmd: { type: string }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /v1/devices/{device_id}/telemetry:
+    parameters:
+      - $ref: "#/components/parameters/DeviceId"
+    get:
+      tags: [devices]
+      summary: Histórico para gráfico
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date-time } }
+        - name: resolution
+          in: query
+          description: raw (até 48 h), 15m, 1h ou 1d (buckets no fuso da config); intervalo máximo de 400 dias
+          schema: { type: string, enum: [raw, 15m, 1h, 1d], default: 1h }
+      responses:
+        "200":
+          description: Série temporal
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  resolution: { type: string }
+                  points:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        t: { type: string, format: date-time }
+                        level_pct: { type: [number, "null"] }
+                        level_min_pct: { type: [number, "null"] }
+                        level_max_pct: { type: [number, "null"] }
+                        volume_l: { type: [number, "null"] }
+                        sensor_status: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+
+  /v1/devices/{device_id}/alerts:
+    parameters:
+      - $ref: "#/components/parameters/DeviceId"
+    get:
+      tags: [devices]
+      summary: Histórico de alertas
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }
+      responses:
+        "200":
+          description: Alertas
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Alert" }
+
+  /v1/device-api/claim:
+    post:
+      tags: [device-api]
+      security: []
+      summary: Dispositivo troca o claim_token por credenciais permanentes
+      description: |
+        Chamado pelo firmware logo após conectar ao Wi-Fi no onboarding.
+        Gera `device_secret` (guardado com hash no backend, em NVS no
+        dispositivo). Um novo claim de outro usuário revoga o anterior.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_id, claim_token, fw_version]
+              properties:
+                device_id: { type: string }
+                claim_token: { type: string }
+                fw_version: { type: string }
+      responses:
+        "200":
+          description: Vinculado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [device_secret, mqtt_uri]
+                properties:
+                  device_secret: { type: string }
+                  mqtt_uri: { type: string, examples: ["mqtts://mqtt.example.com:8883"] }
+        "401": { $ref: "#/components/responses/Error" }
+        "410": { $ref: "#/components/responses/Error" }
+
+  /v1/device-api/firmware/latest:
+    get:
+      tags: [device-api]
+      security:
+        - deviceBasic: []
+      summary: Última versão de firmware para o canal do dispositivo
+      description: |
+        Maior versão (semver) do canal. Sem `channel`, usa `ota_channel` da
+        config. O canal beta também recebe releases estáveis mais novas. O
+        firmware decide se atualiza comparando com a própria versão.
+      parameters:
+        - { name: channel, in: query, schema: { type: string, enum: [stable, beta] } }
+      responses:
+        "200":
+          description: Versão disponível
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FirmwareRelease" }
+        "204": { description: Nenhuma versão disponível }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /v1/device-api/coredump:
+    post:
+      tags: [device-api]
+      security:
+        - deviceBasic: []
+      summary: Envia o coredump do crash anterior
+      description: |
+        Conteúdo bruto da partição `coredump` (até 128 KiB), enviado no boot
+        seguinte a um crash. Decodificar com
+        `esp-coredump info_corefile --core-format raw -c arquivo.bin monitor_nivel.elf`
+        usando o `.elf` da mesma versão. O backend guarda os 5 mais recentes
+        por aparelho. Limite de 5 envios por hora: com 429 o firmware mantém
+        o coredump e tenta no próximo boot.
+      parameters:
+        - { name: X-Fw-Version, in: header, schema: { type: string } }
+        - name: X-Crash-Summary
+          in: header
+          description: "JSON plano com o resumo do crash (ex.: `exc_task`, `exc_pc`, `mcause`, `panic_reason`). Informativo; ignorado se inválido."
+          schema: { type: string, maxLength: 2048 }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "201":
+          description: Guardado
+          content:
+            application/json:
+              schema: { type: object, required: [id], properties: { id: { type: string, format: uuid } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/devices/{device_id}/coredumps:
+    parameters:
+      - $ref: "#/components/parameters/DeviceId"
+    get:
+      tags: [admin]
+      security:
+        - adminToken: []
+      summary: Lista os coredumps de um aparelho (sem o conteúdo)
+      responses:
+        "200":
+          description: Mais recentes primeiro
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CoredumpMeta" }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/coredumps/{id}:
+    get:
+      tags: [admin]
+      security:
+        - adminToken: []
+      summary: Baixa o conteúdo bruto de um coredump
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Partição bruta
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/firmware-releases:
+    post:
+      tags: [admin]
+      security:
+        - adminToken: []
+      summary: Registra release de firmware (operação; prefira `npm run firmware:publish`)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, channel, url, sha256, size]
+              properties:
+                version: { type: string }
+                channel: { type: string, enum: [stable, beta] }
+                url: { type: string, format: uri, maxLength: 255 }
+                sha256: { type: string, pattern: "^[0-9a-fA-F]{64}$" }
+                size: { type: integer, minimum: 1 }
+      responses:
+        "201": { description: Registrado }
+        "401": { $ref: "#/components/responses/Error" }
+
+components:
+  securitySchemes:
+    userJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    deviceBasic:
+      type: http
+      scheme: basic
+      description: usuário = device_id, senha = device_secret
+    adminToken:
+      type: http
+      scheme: bearer
+      description: ADMIN_TOKEN do servidor
+
+  parameters:
+    DeviceId:
+      name: device_id
+      in: path
+      required: true
+      schema: { type: string, pattern: "^[a-z0-9]+_[0-9a-f]{12}$" }
+
+  responses:
+    Tokens:
+      description: Par de tokens
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [access_token, refresh_token, expires_in]
+            properties:
+              access_token: { type: string }
+              refresh_token: { type: string }
+              expires_in: { type: integer }
+    Error:
+      description: Erro
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: { type: string }
+              message: { type: string }
+              details: { type: array, items: { type: string } }
+
+  schemas:
+    DeviceSummary:
+      type: object
+      required: [device_id, name, online]
+      properties:
+        device_id: { type: string }
+        name: { type: string }
+        fw_version: { type: string }
+        online:
+          type: boolean
+          description: Conectado ao broker e com mensagem nos últimos 60 min.
+        connection_state: { type: string, enum: [unknown, online, offline, shutdown] }
+        last_seen_at: { type: [string, "null"], format: date-time }
+        last_reading_at: { type: [string, "null"], format: date-time }
+        rssi: { type: [integer, "null"] }
+        sensor_status: { type: [string, "null"], enum: [OK, SENSOR_TIMEOUT, CHECKSUM_ERROR, OUT_OF_RANGE, null] }
+        level_pct: { type: [number, "null"] }
+        volume_l: { type: [number, "null"] }
+        config_version: { type: [integer, "null"] }
+        config_acked_version:
+          type: [integer, "null"]
+          description: Última versão confirmada pelo dispositivo. Diferente de config_version = alteração pendente.
+        config_error:
+          type: [string, "null"]
+          description: Motivo da rejeição pelo firmware, ex. INVALID_CALIBRATION.
+
+    Alert:
+      type: object
+      required: [id, type, created_at]
+      properties:
+        id: { type: string }
+        type:
+          type: string
+          enum: [LOW_LEVEL, ABNORMAL_DROP, SENSOR_FAILURE, DEVICE_OFFLINE, DEVICE_BACK_ONLINE]
+        created_at: { type: string, format: date-time }
+        level_pct: { type: [number, "null"] }
+        title: { type: string }
+        message: { type: string }
+
+    CoredumpMeta:
+      type: object
+      required: [id, device_id, received_at, fw_version, summary, size]
+      properties:
+        id: { type: string, format: uuid }
+        device_id: { type: string }
+        received_at: { type: string, format: date-time }
+        fw_version: { type: [string, "null"] }
+        summary:
+          type: [object, "null"]
+          additionalProperties: { type: [string, number] }
+        size: { type: integer }
+    FirmwareRelease:
+      type: object
+      required: [version, url, sha256, size]
+      properties:
+        version: { type: string }
+        url: { type: string, format: uri, description: HTTPS }
+        sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        size: { type: integer }
+        mandatory: { type: boolean, default: false }

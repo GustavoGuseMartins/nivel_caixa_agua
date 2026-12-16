@@ -1,0 +1,82 @@
+# Monitor de Nível — produção na VPS (ver software/backend/README.md, "Deploy").
+#   cd software/backend/deploy && cp .env.example .env  (edite)
+#   docker compose up -d
+name: nivel
+
+services:
+  db:
+    image: timescale/timescaledb:latest-pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nivel
+      POSTGRES_USER: nivel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nivel -d nivel"]
+      interval: 10s
+      retries: 5
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "8883:8883" # dispositivos (TLS). A porta 1883 fica só na rede interna.
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/entrypoint.sh:/mosquitto/config/entrypoint.sh:ro
+      - mosquitto-data:/mosquitto/data
+      # Certificado emitido pelo Caddy para MQTT_DOMAIN (somente leitura).
+      - caddy-data:/caddy:ro
+    environment:
+      MQTT_DOMAIN: ${MQTT_DOMAIN:?defina MQTT_DOMAIN}
+    entrypoint: ["/bin/sh", "/mosquitto/config/entrypoint.sh"]
+    depends_on:
+      caddy:
+        condition: service_started
+
+  api:
+    build:
+      context: ../../..
+      dockerfile: software/backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: "3000"
+      PUBLIC_BASE_URL: https://${API_DOMAIN}
+      DATABASE_URL: postgres://nivel:${POSTGRES_PASSWORD}@db:5432/nivel
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET}
+      MQTT_URL: mqtt://mosquitto:1883
+      MQTT_USERNAME: nivel-backend
+      MQTT_PASSWORD: ${MQTT_PASSWORD:?defina MQTT_PASSWORD}
+      DEVICE_MQTT_URI: mqtts://${MQTT_DOMAIN}:8883
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      FCM_SERVICE_ACCOUNT_FILE: ${FCM_SERVICE_ACCOUNT_FILE:-}
+    volumes:
+      - firmware:/data/firmware
+      - ./secrets:/secrets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?defina API_DOMAIN}
+      MQTT_DOMAIN: ${MQTT_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - firmware:/srv/firmware:ro
+
+volumes:
+  db-data:
+  mosquitto-data:
+  caddy-data:
+  firmware:

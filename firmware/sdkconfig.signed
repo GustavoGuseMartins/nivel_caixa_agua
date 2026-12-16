@@ -1,0 +1,13 @@
+# Perfil de produção: imagens de aplicação assinadas (RSA-3072, esquema do
+# Secure Boot V2), sem ativar o Secure Boot em hardware (não queima eFuses).
+#
+# A imagem em execução só aceita um OTA assinado pela MESMA chave que assinou
+# ela própria. Por isso a imagem gravada na fábrica também precisa ser
+# assinada. Ver tools/build_signed.sh e docs/architecture.md (OTA).
+#
+# A assinatura é um passo separado (espsecure.py), para a chave privada não
+# precisar estar na máquina de build nem no CI.
+CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT=y
+CONFIG_SECURE_SIGNED_APPS_RSA_SCHEME=y
+CONFIG_SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT=y
+CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=n
