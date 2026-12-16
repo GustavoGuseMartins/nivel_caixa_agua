@@ -1,0 +1,26 @@
+menu "Monitor de Nivel"
+
+    config NIVEL_D_EMPTY_MM
+        int "Distancia sensor -> fundo (0%), mm"
+        range 51 4500
+        default 1000
+
+    config NIVEL_D_FULL_MM
+        int "Distancia sensor -> nivel maximo (100%), mm"
+        range 50 4499
+        default 200
+
+    config NIVEL_BURST_SAMPLES
+        int "Amostras por rajada"
+        range 15 21
+        default 15
+
+    config NIVEL_MEASURE_INTERVAL_S
+        int "Intervalo entre medicoes locais (s)"
+        range 1 900
+        default 5
+        help
+            Na bancada, um intervalo curto facilita a validacao. Em operacao
+            a proposta e medir a cada 30-60 s e transmitir a cada 5-15 min.
+
+endmenu

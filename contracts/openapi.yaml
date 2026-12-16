@@ -1,0 +1,364 @@
+openapi: 3.1.0
+info:
+  title: Monitor de Nível — API V0
+  version: 0.1.0-draft
+  description: |
+    API HTTPS do backend. Rascunho do Marco 1: define o formato; a
+    implementação vem no Marco 4.
+
+    Dois públicos:
+    - **App** (`/v1/auth`, `/v1/me`, `/v1/devices`): autenticação por JWT (Bearer).
+    - **Dispositivo** (`/v1/device-api`): autenticação HTTP Basic com as
+      credenciais emitidas no vínculo (`device_id` + `device_secret`).
+
+    A telemetria trafega por MQTT (ver docs/mqtt_topics.md); o schema JSON
+    da mensagem está em contracts/telemetry.schema.json.
+servers:
+  - url: https://api.example.com
+security:
+  - userJwt: []
+
+paths:
+  /v1/auth/register:
+    post:
+      tags: [auth]
+      security: []
+      summary: Cria conta de usuário
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, name]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                name: { type: string, maxLength: 120 }
+      responses:
+        "201": { $ref: "#/components/responses/Tokens" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /v1/auth/login:
+    post:
+      tags: [auth]
+      security: []
+      summary: Login com e-mail e senha
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/Tokens" }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /v1/auth/refresh:
+    post:
+      tags: [auth]
+      security: []
+      summary: Troca refresh token por novo par de tokens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/Tokens" }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /v1/me/push-tokens:
+    post:
+      tags: [me]
+      summary: Registra token de push (FCM/APNs) do aparelho celular
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, platform]
+              properties:
+                token: { type: string }
+                platform: { type: string, enum: [android, ios] }
+      responses:
+        "204": { description: Registrado }
+
+  /v1/devices/claim-tokens:
+    post:
+      tags: [devices]
+      summary: Emite token temporário de vínculo para o onboarding BLE
+      description: |
+        O app chama antes do provisionamento e envia o `claim_token` ao
+        dispositivo via BLE. O token expira em 15 minutos e é de uso único.
+      responses:
+        "201":
+          description: Token emitido
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [claim_token, expires_at]
+                properties:
+                  claim_token: { type: string }
+                  expires_at: { type: string, format: date-time }
+
+  /v1/devices:
+    get:
+      tags: [devices]
+      summary: Lista dispositivos do usuário
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/DeviceSummary" }
+
+  /v1/devices/{device_id}:
+    parameters:
+      - $ref: "#/components/parameters/DeviceId"
+    get:
+      tags: [devices]
+      summary: Detalhe do dispositivo e última leitura
+      responses:
+        "200":
+          description: Dispositivo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceSummary" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [devices]
+      summary: Renomeia o dispositivo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 60 }
+      responses:
+        "200": { description: Atualizado }
+    delete:
+      tags: [devices]
+      summary: Desvincula o dispositivo da conta (revoga credenciais)
+      responses:
+        "204": { description: Desvinculado }
+
+  /v1/devices/{device_id}/config:
+    parameters:
+      - $ref: "#/components/parameters/DeviceId"
+    get:
+      tags: [devices]
+      summary: Configuração atual
+      responses:
+        "200":
+          description: Configuração
+          content:
+            application/json:
+              schema: { $ref: "./device_config.schema.json" }
+    put:
+      tags: [devices]
+      summary: Substitui a configuração (backend incrementa config_version e publica no MQTT)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "./device_config.schema.json" }
+      responses:
+        "200":
+          description: Configuração salva
+          content:
+            application/json:
+              schema: { $ref: "./device_config.schema.json" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /v1/devices/{device_id}/telemetry:
+    parameters:
+      - $ref: "#/components/parameters/DeviceId"
+    get:
+      tags: [devices]
+      summary: Histórico para gráfico
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date-time } }
+        - name: resolution
+          in: query
+          description: raw (até 48 h), 15m, 1h ou 1d
+          schema: { type: string, enum: [raw, 15m, 1h, 1d], default: 1h }
+      responses:
+        "200":
+          description: Série temporal
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  resolution: { type: string }
+                  points:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        t: { type: string, format: date-time }
+                        level_pct: { type: [number, "null"] }
+                        level_min_pct: { type: [number, "null"] }
+                        level_max_pct: { type: [number, "null"] }
+                        volume_l: { type: [number, "null"] }
+                        sensor_status: { type: string }
+
+  /v1/devices/{device_id}/alerts:
+    parameters:
+      - $ref: "#/components/parameters/DeviceId"
+    get:
+      tags: [devices]
+      summary: Histórico de alertas
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }
+      responses:
+        "200":
+          description: Alertas
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Alert" }
+
+  /v1/device-api/claim:
+    post:
+      tags: [device-api]
+      security: []
+      summary: Dispositivo troca o claim_token por credenciais permanentes
+      description: |
+        Chamado pelo firmware logo após conectar ao Wi-Fi no onboarding.
+        Gera `device_secret` (guardado com hash no backend, em NVS no
+        dispositivo). Um novo claim de outro usuário revoga o anterior.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_id, claim_token, fw_version]
+              properties:
+                device_id: { type: string }
+                claim_token: { type: string }
+                fw_version: { type: string }
+      responses:
+        "200":
+          description: Vinculado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [device_secret, mqtt_uri]
+                properties:
+                  device_secret: { type: string }
+                  mqtt_uri: { type: string, examples: ["mqtts://mqtt.example.com:8883"] }
+        "401": { $ref: "#/components/responses/Error" }
+        "410": { $ref: "#/components/responses/Error" }
+
+  /v1/device-api/firmware/latest:
+    get:
+      tags: [device-api]
+      security:
+        - deviceBasic: []
+      summary: Última versão de firmware para o canal do dispositivo
+      responses:
+        "200":
+          description: Versão disponível
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FirmwareRelease" }
+        "204": { description: Nenhuma versão disponível }
+
+components:
+  securitySchemes:
+    userJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    deviceBasic:
+      type: http
+      scheme: basic
+      description: usuário = device_id, senha = device_secret
+
+  parameters:
+    DeviceId:
+      name: device_id
+      in: path
+      required: true
+      schema: { type: string, pattern: "^[a-z0-9]+_[0-9a-f]{12}$" }
+
+  responses:
+    Tokens:
+      description: Par de tokens
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [access_token, refresh_token, expires_in]
+            properties:
+              access_token: { type: string }
+              refresh_token: { type: string }
+              expires_in: { type: integer }
+    Error:
+      description: Erro
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: { type: string }
+              message: { type: string }
+
+  schemas:
+    DeviceSummary:
+      type: object
+      required: [device_id, name, online]
+      properties:
+        device_id: { type: string }
+        name: { type: string }
+        fw_version: { type: string }
+        online: { type: boolean }
+        last_seen_at: { type: [string, "null"], format: date-time }
+        rssi: { type: [integer, "null"] }
+        sensor_status: { type: [string, "null"], enum: [OK, SENSOR_TIMEOUT, CHECKSUM_ERROR, OUT_OF_RANGE, null] }
+        level_pct: { type: [number, "null"] }
+        volume_l: { type: [number, "null"] }
+
+    Alert:
+      type: object
+      required: [id, type, created_at]
+      properties:
+        id: { type: string }
+        type:
+          type: string
+          enum: [LOW_LEVEL, ABNORMAL_DROP, SENSOR_FAILURE, DEVICE_OFFLINE, DEVICE_BACK_ONLINE]
+        created_at: { type: string, format: date-time }
+        resolved_at: { type: [string, "null"], format: date-time }
+        level_pct: { type: [number, "null"] }
+        message: { type: string }
+
+    FirmwareRelease:
+      type: object
+      required: [version, url, sha256, size]
+      properties:
+        version: { type: string }
+        url: { type: string, format: uri, description: HTTPS }
+        sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        size: { type: integer }
+        mandatory: { type: boolean, default: false }
