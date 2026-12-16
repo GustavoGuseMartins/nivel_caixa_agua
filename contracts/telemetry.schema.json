@@ -70,7 +70,13 @@
     "free_heap": { "type": "integer", "minimum": 0, "description": "Bytes livres (soak test)." },
     "min_free_heap": { "type": "integer", "minimum": 0 },
     "valid_samples": { "type": "integer", "minimum": 0, "maximum": 32 },
-    "stddev_mm": { "type": ["number", "null"], "minimum": 0 }
+    "stddev_mm": { "type": ["number", "null"], "minimum": 0 },
+    "chip_temp_c": {
+      "type": "number",
+      "description": "Temperatura interna do ESP32-C3 em °C (sensor do chip). Fica alguns graus acima do ambiente com o Wi-Fi ligado; serve para correlacionar a deriva da medida com o calor, não como termômetro. Ausente se a leitura falhar.",
+      "minimum": -40,
+      "maximum": 125
+    }
   },
   "allOf": [
     {

@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { KEEP_PER_DEVICE, storeCoredump } from '../src/services/coredumps.js';
 import { checkOfflineDevices, handleInbound } from '../src/services/ingest.js';
 import { closeDb, DEVICE, hasDb, makeApp, resetDb, telemetry } from './helpers.js';
 
@@ -381,4 +382,53 @@ describe.skipIf(!hasDb)('API + ingestão (Postgres real)', () => {
       expect(json(await latest(device_secret, '?channel=beta')).version).toBe('0.11.0-beta.1');
     });
   });
+
+  describe('coredump', () => {
+    it('dispositivo envia; admin lista e baixa; guarda só os mais recentes', async () => {
+      const { access_token } = await register();
+      const { device_secret } = await claim(access_token);
+      const basic = { authorization: `Basic ${Buffer.from(`${DEVICE}:${device_secret}`).toString('base64')}` };
+      const admin = { authorization: 'Bearer admin-token-123' };
+      const upload = (body: Buffer, headers: Record<string, string> = {}) =>
+        t.app.inject({
+          method: 'POST',
+          url: '/v1/device-api/coredump',
+          headers: { ...basic, 'content-type': 'application/octet-stream', ...headers },
+          payload: body,
+        });
+
+      const dump = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 1, 2, 3, 0, 255]);
+      const summary = JSON.stringify({ exc_task: 'main', exc_pc: '0x42001234', mcause: 7, 'bad key': 'x' });
+      const r = await upload(dump, { 'x-fw-version': '0.1.0', 'x-crash-summary': summary });
+      expect(r.statusCode).toBe(201);
+
+      expect((await upload(dump, { authorization: 'Basic eDp5' })).statusCode).toBe(401);
+      expect((await upload(Buffer.alloc(0))).statusCode).toBe(400);
+      expect((await upload(Buffer.alloc(200 * 1024))).statusCode).toBe(413);
+
+      const list = json(await t.app.inject({ method: 'GET', url: `/v1/admin/devices/${DEVICE}/coredumps`, headers: admin }));
+      expect(list).toHaveLength(1);
+      expect(list[0]).toMatchObject({
+        fw_version: '0.1.0',
+        size: dump.length,
+        summary: { exc_task: 'main', exc_pc: '0x42001234', mcause: 7 },
+      });
+      expect(list[0].summary['bad key']).toBeUndefined();
+
+      const dl = await t.app.inject({ method: 'GET', url: `/v1/admin/coredumps/${list[0].id}`, headers: admin });
+      expect(dl.statusCode).toBe(200);
+      expect(dl.rawPayload.equals(dump)).toBe(true);
+      expect((await t.app.inject({ method: 'GET', url: `/v1/admin/coredumps/${list[0].id}` })).statusCode).toBe(401);
+
+      // Um aparelho em laço de crash não enche o banco: 5 envios por hora.
+      expect((await upload(Buffer.from([1]), { 'x-crash-summary': 'não é json' })).statusCode).toBe(201);
+      expect((await upload(Buffer.from([2]))).statusCode).toBe(429);
+
+      for (let i = 0; i < 6; i++) await storeCoredump(t.db, DEVICE, { fwVersion: 'lixo', summary: null, data: Buffer.from([i]) });
+      const after = json(await t.app.inject({ method: 'GET', url: `/v1/admin/devices/${DEVICE}/coredumps`, headers: admin }));
+      expect(after).toHaveLength(KEEP_PER_DEVICE);
+      expect(after.every((c: { summary: unknown; fw_version: unknown }) => c.summary === null && c.fw_version === null)).toBe(true);
+    });
+  });
 });
+

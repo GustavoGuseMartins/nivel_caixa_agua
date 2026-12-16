@@ -30,7 +30,7 @@ Monorepo do ecossistema de software: firmware (ESP32-C3), backend e app.
 |---|---|---|
 | 1 | Estrutura, contratos e documentação | ✅ rascunho |
 | 2 | Driver A02YYUW, pipeline de sinal, nível/volume, testes em host | ✅ (falta validar em bancada) |
-| 3 | Botão/LED, BLE + NVS, Wi-Fi/MQTT, WDT, OTA | ✅ compila; falta testar em placa |
+| 3 | Botão/LED, BLE + NVS, Wi-Fi/MQTT, WDT, OTA (assinado), recuperação BLE, coredump | ✅ compila; falta testar em placa |
 | 4 | Backend, motor de alertas, push, OTA e deploy | ✅ testado (unidade, Postgres e Mosquitto reais); deploy na VPS pendente |
 | 5 | App React Native | ✅ testes, typecheck e bundle; falta testar em celular e com a placa |
 

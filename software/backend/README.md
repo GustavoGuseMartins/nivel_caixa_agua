@@ -105,8 +105,26 @@ docker compose cp ../../../firmware/build/monitor_nivel.bin api:/tmp/fw.bin
 ```
 
 ```bash
-docker compose exec api node dist/cli/publish-firmware.js /tmp/fw.bin stable
+docker compose exec api node dist/cli/publish-firmware.js /tmp/fw.bin stable --signing-key /secrets/nivel_signing_pub.pem
 ```
+
+Com a chave pública (`--signing-key` ou `FIRMWARE_SIGNING_PUBKEY`), só
+imagens assinadas por ela são publicadas (gerar com
+`firmware/tools/build_signed.sh`). Sem a chave, uma imagem sem assinatura
+é publicada com aviso: serve para desenvolvimento.
+
+Coredumps enviados pelos aparelhos (precisa de `ADMIN_TOKEN`):
+
+```bash
+curl -H "Authorization: Bearer $ADMIN_TOKEN" https://api.seudominio.com.br/v1/admin/devices/esp32c3_a0b1c2d3e4f5/coredumps
+```
+
+```bash
+curl -H "Authorization: Bearer $ADMIN_TOKEN" -o coredump.bin https://api.seudominio.com.br/v1/admin/coredumps/<id>
+```
+
+Decodifique com o `.elf` da versão (`fw_version` da listagem):
+`esp-coredump info_corefile --core-format raw -c coredump.bin monitor_nivel.elf`.
 
 Push: coloque a conta de serviço do Firebase em `deploy/secrets/` e defina
 `FCM_SERVICE_ACCOUNT_FILE=/secrets/<arquivo>.json`.

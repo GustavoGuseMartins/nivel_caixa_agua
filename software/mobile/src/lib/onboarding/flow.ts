@@ -66,7 +66,9 @@ export type OnboardingErrorCode =
   | 'NO_INTERNET'
   | 'DEVICE_ERROR'
   | 'TIMEOUT'
-  | 'SERVER_SYNC_FAILED';
+  | 'SERVER_SYNC_FAILED'
+  | 'WRONG_DEVICE'
+  | 'NOT_LINKED';
 
 const MESSAGES: Record<OnboardingErrorCode, string> = {
   INVALID_QR: 'QR code não reconhecido. Use o QR da etiqueta do monitor ou digite o código.',
@@ -82,6 +84,8 @@ const MESSAGES: Record<OnboardingErrorCode, string> = {
   DEVICE_ERROR: 'O monitor relatou um erro.',
   TIMEOUT: 'O monitor demorou demais para responder.',
   SERVER_SYNC_FAILED: 'O monitor foi vinculado, mas não foi possível salvar as configurações. Ajuste-as na tela do monitor.',
+  WRONG_DEVICE: 'Este não é o monitor desta caixa. Confira a etiqueta e tente de novo.',
+  NOT_LINKED: 'Este monitor foi reiniciado de fábrica. Remova-o e adicione de novo pelo assistente.',
 };
 
 export class OnboardingError extends Error {
@@ -239,6 +243,16 @@ function stateError(state: ProvState, detail: string | null): OnboardingError | 
   }
 }
 
+async function provisionWifi(dev: ProvDevice, ssid: string, password: string): Promise<void> {
+  try {
+    await dev.provision(ssid, password);
+  } catch (err) {
+    // A lib nativa só diz "falhou"; o endpoint status diz o motivo.
+    const st = await readStatus(dev).catch(() => null);
+    throw (st && stateError(st.state, st.detail)) ?? new OnboardingError('WIFI_FAILED', (err as Error)?.message);
+  }
+}
+
 /**
  * Envia o claim token e as credenciais Wi-Fi e acompanha o `status` até o
  * aparelho confirmar o vínculo com a nuvem. Se o claim for recusado, pede um
@@ -256,13 +270,7 @@ export async function bindDevice(d: BindDeps): Promise<void> {
   await sendClaim(d.dev, claim_token, d.apiBase);
 
   d.onPhase?.('wifi');
-  try {
-    await d.dev.provision(d.ssid, d.password);
-  } catch (err) {
-    // A lib nativa só diz "falhou"; o endpoint status diz o motivo.
-    const st = await readStatus(d.dev).catch(() => null);
-    throw (st && stateError(st.state, st.detail)) ?? new OnboardingError('WIFI_FAILED', (err as Error)?.message);
-  }
+  await provisionWifi(d.dev, d.ssid, d.password);
 
   d.onPhase?.('cloud');
   let claimRetried = false;
@@ -330,4 +338,45 @@ export async function finishOnServer(
     if (err instanceof OnboardingError) throw err;
     throw new OnboardingError('SERVER_SYNC_FAILED', (err as Error)?.message);
   }
+}
+
+export interface ChangeWifiDeps {
+  dev: ProvDevice;
+  /** Aparelho da tela de onde o usuário veio: evita trocar o Wi-Fi do monitor errado. */
+  deviceId: string;
+  ssid: string;
+  password: string;
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+  pollMs?: number;
+  timeoutMs?: number;
+}
+
+/**
+ * Troca o Wi-Fi de um aparelho já vinculado. Funciona no pareamento pelo
+ * botão e no modo de recuperação (que o firmware abre sozinho depois de
+ * muito tempo sem Wi-Fi e que só oferece dev-info, status e o Wi-Fi).
+ * Termina quando o firmware conecta ao Wi-Fi novo; ele então reinicia e
+ * volta a falar com o servidor com as credenciais que já tinha.
+ */
+export async function changeWifi(d: ChangeWifiDeps): Promise<void> {
+  const sleep = d.sleep ?? defaultSleep;
+  const now = d.now ?? Date.now;
+  const pollMs = d.pollMs ?? 1000;
+  const deadline = now() + (d.timeoutMs ?? 60_000);
+
+  const info = await readDevInfo(d.dev);
+  if (info.device_id !== d.deviceId) throw new OnboardingError('WRONG_DEVICE');
+  if (!info.claimed) throw new OnboardingError('NOT_LINKED');
+
+  await provisionWifi(d.dev, d.ssid, d.password);
+  while (now() < deadline) {
+    const st = await readStatus(d.dev);
+    // Já vinculado: o firmware passa de WIFI_OK a CLOUD_BOUND sem claim.
+    if (st.state === 'CLOUD_BOUND') return;
+    const err = stateError(st.state, st.detail);
+    if (err) throw err;
+    await sleep(pollMs);
+  }
+  throw new OnboardingError('TIMEOUT');
 }

@@ -157,7 +157,7 @@ boot_mode_t storage_get_boot_mode(void)
         nvs_get_u8(h, "boot_mode", &mode);
         nvs_close(h);
     }
-    return mode == BOOT_MODE_PROVISIONING ? BOOT_MODE_PROVISIONING : BOOT_MODE_NORMAL;
+    return (mode == BOOT_MODE_PROVISIONING || mode == BOOT_MODE_RECOVERY) ? (boot_mode_t)mode : BOOT_MODE_NORMAL;
 }
 
 esp_err_t storage_set_boot_mode(boot_mode_t mode)

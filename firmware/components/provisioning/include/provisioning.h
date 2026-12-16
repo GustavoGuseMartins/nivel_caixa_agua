@@ -37,6 +37,11 @@ typedef struct {
     void       *ctx;
     /** 0 = sem prazo (aparelho nunca configurado). */
     uint32_t    timeout_s;
+    /**
+     * Modo de recuperação: só o Wi-Fi pode mudar. Os endpoints calib e claim
+     * não existem; restam os padrões (prov-scan, prov-config), dev-info e status.
+     */
+    bool        recovery;
 } prov_config_t;
 
 /**

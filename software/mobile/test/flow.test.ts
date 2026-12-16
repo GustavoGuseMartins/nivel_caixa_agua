@@ -1,5 +1,6 @@
 import {
   bindDevice,
+  changeWifi,
   dedupeNetworks,
   finishOnServer,
   measureNow,
@@ -19,14 +20,19 @@ class FakeDevice implements ProvDevice {
   claims: Array<Record<string, string>> = [];
   calib: unknown = null;
   wifiResult: 'ok' | 'auth' | 'notfound' = 'ok';
+  claimed = false;
+  /** Modo de recuperação: sem calib nem claim (firmware/components/provisioning). */
+  recovery = false;
+  provisioned: Array<[string, string]> = [];
   /** Sequência de estados devolvida pelo status após o Wi-Fi. */
   script: Array<[ProvState, string | null]> = [['WIFI_OK', null], ['CLOUD_BOUND', null]];
   live: object = { ok: true, sensor_status: 'OK', distance_mm: 412.6, stddev_mm: 1.8, age_ms: 830 };
 
   async request(endpoint: string, body: Record<string, unknown>): Promise<unknown> {
+    if (this.recovery && (endpoint === 'calib' || endpoint === 'claim')) throw new Error('endpoint inexistente');
     switch (endpoint) {
       case 'dev-info':
-        return { device_id: 'esp32c3_a0b1c2d3e4f5', fw_version: '0.1.0', wifi_state: 'DISCONNECTED', claimed: false };
+        return { device_id: 'esp32c3_a0b1c2d3e4f5', fw_version: '0.1.0', wifi_state: 'DISCONNECTED', claimed: this.claimed };
       case 'calib':
         if (body.op === 'measure') return this.live;
         if ((body.d_empty_mm as number) <= (body.d_full_mm as number)) return { ok: false, error: 'INVALID_CALIBRATION' };
@@ -49,7 +55,8 @@ class FakeDevice implements ProvDevice {
   async scanWifi() {
     return [];
   }
-  async provision() {
+  async provision(ssid: string, password: string) {
+    this.provisioned.push([ssid, password]);
     this.state = 'CONNECTING_WIFI';
     if (this.wifiResult === 'auth') {
       this.state = 'WIFI_AUTH_FAIL';
@@ -215,3 +222,62 @@ describe('finishOnServer', () => {
     expect(server.getDevice).toHaveBeenCalledTimes(3);
   });
 });
+
+describe('troca de Wi-Fi (aparelho já vinculado)', () => {
+  const recoveryDevice = () => {
+    const dev = new FakeDevice();
+    dev.claimed = true;
+    dev.recovery = true;
+    return dev;
+  };
+
+  it('no modo de recuperação: envia o Wi-Fi e espera o CLOUD_BOUND, sem claim nem calibração', async () => {
+    const dev = recoveryDevice();
+    await changeWifi({ dev, deviceId: 'esp32c3_a0b1c2d3e4f5', ssid: 'Casa-Nova', password: 'senha-nova-123', sleep: noSleep });
+    expect(dev.provisioned).toEqual([['Casa-Nova', 'senha-nova-123']]);
+    expect(dev.claims).toHaveLength(0);
+    expect(dev.state).toBe('CLOUD_BOUND');
+  });
+
+  it('recusa o monitor de outra caixa antes de mexer no Wi-Fi', async () => {
+    const dev = recoveryDevice();
+    await expect(
+      changeWifi({ dev, deviceId: 'esp32c3_ffffffffffff', ssid: 'x', password: '12345678', sleep: noSleep }),
+    ).rejects.toMatchObject({ code: 'WRONG_DEVICE' });
+    expect(dev.provisioned).toHaveLength(0);
+  });
+
+  it('monitor reiniciado de fábrica vai para o assistente', async () => {
+    const dev = recoveryDevice();
+    dev.claimed = false;
+    await expect(
+      changeWifi({ dev, deviceId: 'esp32c3_a0b1c2d3e4f5', ssid: 'x', password: '12345678', sleep: noSleep }),
+    ).rejects.toMatchObject({ code: 'NOT_LINKED' });
+  });
+
+  it('senha errada vira mensagem clara', async () => {
+    const dev = recoveryDevice();
+    dev.wifiResult = 'auth';
+    await expect(
+      changeWifi({ dev, deviceId: 'esp32c3_a0b1c2d3e4f5', ssid: 'x', password: '12345678', sleep: noSleep }),
+    ).rejects.toMatchObject({ code: 'WIFI_AUTH_FAIL', message: 'Senha do Wi-Fi incorreta.' });
+  });
+
+  it('expira se o monitor não confirmar', async () => {
+    const dev = recoveryDevice();
+    dev.script = [];
+    let t = 0;
+    await expect(
+      changeWifi({
+        dev,
+        deviceId: 'esp32c3_a0b1c2d3e4f5',
+        ssid: 'x',
+        password: '12345678',
+        sleep: async (ms) => void (t += ms),
+        now: () => t,
+        timeoutMs: 5000,
+      }),
+    ).rejects.toMatchObject({ code: 'TIMEOUT' });
+  });
+});
+

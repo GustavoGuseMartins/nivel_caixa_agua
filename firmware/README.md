@@ -26,6 +26,20 @@ idf.py -p /dev/ttyACM0 flash monitor
 
 Opções em `idf.py menuconfig` → **Monitor de Nivel**.
 
+### Build assinado (produção)
+
+```bash
+tools/build_signed.sh /caminho/seguro/nivel_signing_key.pem
+```
+
+Compila com `sdkconfig.signed` em `build-signed/` e gera
+`build-signed/monitor_nivel-signed.bin`. Essa imagem é a que vai para a
+fábrica e para o OTA: um aparelho com firmware assinado só aceita
+atualização assinada pela mesma chave. A chave fica fora do repositório
+(`*.pem` está no `.gitignore`). Detalhes em `docs/architecture.md` (OTA).
+Guarde também o `monitor_nivel.elf` de cada versão: é ele que decodifica os
+coredumps.
+
 ## Primeiros testes com a placa
 
 ### 1. Bancada (só sensor)
@@ -53,6 +67,10 @@ app do Marco 5, dá para testar com o app **ESP BLE Provisioning** da
 Espressif (Android/iOS), usando Security 2, usuário `wifiprov` e o PoP.
 Os endpoints customizados (`calib`, `claim`, `status`) precisam do nosso app
 ou de um script.
+
+Para testar a recuperação BLE sem esperar 30 min, reduza
+*Minutos sem Wi-Fi ate abrir o BLE de recuperacao* no `menuconfig` e
+desligue o roteador (ou troque a senha dele).
 
 ### 3. MQTT sem backend
 Em *Desenvolvimento*, preencha *URI MQTT de desenvolvimento* (ex.:

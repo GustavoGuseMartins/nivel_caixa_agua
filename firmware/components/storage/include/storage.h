@@ -30,6 +30,7 @@ typedef struct {
 typedef enum {
     BOOT_MODE_NORMAL = 0,
     BOOT_MODE_PROVISIONING = 1,
+    BOOT_MODE_RECOVERY = 2, /**< BLE só para trocar o Wi-Fi (aparelho já configurado). */
 } boot_mode_t;
 
 esp_err_t   storage_init(void);

@@ -17,6 +17,7 @@ Push via FCM.
 | `/` | Lista das caixas: nível, volume, situação (online, sem leitura, sensor com problema) |
 | `/device/[id]` | Tanque, gráfico 24 h / 7 d / 30 d com faixa mín–máx, alertas, comandos, remover |
 | `/device/[id]/config` | Calibração, limiares de alerta, intervalos (mesmas regras do backend) |
+| `/device/[id]/wifi` | Trocar o Wi-Fi de um monitor já vinculado (pareamento pelo botão ou modo de recuperação) |
 | `/add` | Assistente de instalação via BLE |
 
 ### Assistente de instalação (`/add`)
@@ -93,7 +94,5 @@ backend (`cd ../backend && npm run gen:types`). Não edite à mão.
 - Nada foi testado com o aparelho real nem em celular (só testes e bundle).
 - Abrir a caixa certa ao tocar numa notificação (hoje só abre o app; com o
   app aberto, a notificação atualiza os dados).
-- Fluxo de troca de Wi-Fi de um aparelho já vinculado (depende do modo de
-  recuperação do firmware).
 - Ícone de notificação Android e ícones/splash definitivos.
 - Recuperação de senha (depende do backend).

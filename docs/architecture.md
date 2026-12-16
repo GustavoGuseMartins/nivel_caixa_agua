@@ -95,10 +95,11 @@ em operação normal, sem BLE na RAM.
 |---|---|---|
 | Bancada | `CONFIG_NIVEL_BENCH_MODE` | Só sensor + pipeline + console |
 | Pareamento | Sem Wi-Fi/vínculo, botão 3 s ou reset de fábrica | BLE + Wi-Fi + medição contínua para o assistente |
+| Recuperação | Configurado e sem Wi-Fi há 30 min (depois, a cada 50 min) | BLE por 10 min aceitando só Wi-Fi novo (sem calibração nem claim) |
 | Normal | Configurado | Medição, MQTT, config remota, OTA |
 
-Pareamento e normal nunca convivem: a troca é sempre por reboot, com uma
-flag em NVS.
+Os modos com BLE e o normal nunca convivem: a troca é sempre por reboot,
+com uma flag em NVS. Detalhes da recuperação em `ble_protocol.md`, seção 6.
 
 ### Laço da operação normal
 Uma só task decide tudo; botão, MQTT e OTA só postam eventos numa fila.
@@ -121,7 +122,7 @@ contador de erros de checksum na telemetria vão mostrar se isso basta.
 |---|---|
 | Boot | 3 piscadas rápidas |
 | Normal | Pulso curto a cada 5 s |
-| Pareamento | 2 Hz |
+| Pareamento ou recuperação | 2 Hz |
 | Erro (sensor, Wi-Fi > 60 s, nuvem > 120 s) | Piscada dupla lenta |
 | OTA baixando | Cintilação rápida |
 | Deep Sleep | Apagado |
@@ -135,16 +136,49 @@ contador de erros de checksum na telemetria vão mostrar se isso basta.
 3. Reinicia; a imagem nova só é confirmada quando conectar ao broker. Sem
    isso em 10 min, volta para a anterior.
 
+**Assinatura (perfil de produção).** `sdkconfig.signed` liga *signed apps*
+sem Secure Boot em hardware: RSA-3072 no formato do Secure Boot V2, sem
+queimar eFuses. O `esp_ota_end` só aceita uma imagem assinada pela **mesma
+chave** que assinou a imagem em execução, então a de fábrica também tem de
+ser assinada. A assinatura é um passo separado (`tools/build_signed.sh`,
+com `espsecure`), para a chave privada ficar fora do CI. O
+`firmware:publish` do backend confere a assinatura e, com a chave pública
+de produção, recusa imagem sem assinatura ou de outra chave (publicá-la
+faria todos os aparelhos baixarem e rejeitarem a atualização).
+
+O que isso protege: um servidor de OTA comprometido (ou TLS interceptado)
+não consegue instalar firmware. O que não protege: quem tem a placa na mão
+pode regravar tudo pela USB. Para isso existem Secure Boot V2 + Flash
+Encryption em hardware, que queimam eFuses de forma irreversível; ficam
+para quando houver placa para testar o processo de fábrica.
+
+O build de desenvolvimento (`sdkconfig.defaults`) continua sem assinatura:
+aceita OTA de qualquer imagem válida, inclusive uma assinada. Depois de
+receber uma assinada, o aparelho passa a exigir a assinatura.
+
+### Coredump
+Um crash grava o coredump na partição `coredump` (64 KiB, formato ELF). No
+boot seguinte, depois de conectar ao broker, o firmware envia a partição
+bruta para `POST /v1/device-api/coredump`, com um resumo (tarefa, PC,
+`mcause`, motivo do pânico) no cabeçalho `X-Crash-Summary`, e apaga a
+partição quando o servidor aceita. É uma tentativa por boot, nunca junto
+com o OTA. O backend guarda os 5 mais recentes de cada aparelho
+(`GET /v1/admin/devices/{id}/coredumps`). Para decodificar, guarde o
+`monitor_nivel.elf` de cada versão publicada (o CI o anexa ao artefato):
+
+```bash
+esp-coredump info_corefile --core-format raw -c coredump.bin monitor_nivel.elf
+```
+
 ## 4. Pendências do firmware
 
 | Item | Situação |
 |---|---|
 | Testes em hardware | Nada foi gravado em placa. O QEMU do C3 não emula o ADC que o Wi-Fi calibra no boot, então só há testes em host e build. |
-| Assinatura de imagem OTA | Hoje: TLS + SHA-256 anunciado pelo backend. Falta decidir entre *signed apps* sem Secure Boot (exige gerenciar uma chave de assinatura) ou Secure Boot v2 + Flash Encryption na produção. |
+| Chave de assinatura de produção | Perfil e ferramentas prontos (ver "OTA"). Falta gerar a chave, guardá-la com backup fora do repositório e decidir quem assina as releases. Perder a chave = aparelhos assinados nunca mais aceitam OTA. |
+| Secure Boot V2 + Flash Encryption | Não ativado (queima eFuses). Avaliar com placa, junto do processo de fábrica. |
 | Rollback × roteador desligado | Se o Wi-Fi estiver fora do ar justo após um OTA, a imagem volta para a anterior (o servidor oferece de novo depois). Aceitável na V0. |
-| BLE de recuperação automática | Não implementado (seção 6 do `ble_protocol.md`). |
-| Upload do coredump | A partição grava o crash; falta enviar para a nuvem no boot seguinte. |
-| Temperatura do chip na telemetria | Não implementado. |
+| Recuperação BLE perde o buffer offline | Ao abrir a janela o aparelho reinicia e perde as leituras ainda não enviadas (até 48). Aceitável: ele já estava sem Wi-Fi há 30 min. |
 
 ## 5. Backend
 
@@ -288,7 +322,6 @@ Assim ele é testado contra um simulador que segue o firmware. Decisões:
 |---|---|
 | Teste em celular e com a placa | Não feito. Validado com testes (cliente, onboarding simulado, navegação), typecheck, bundle Android/iOS e `expo prebuild` Android. |
 | Tocar na notificação abre a caixa | Não implementado; com o app aberto, a notificação só atualiza os dados. |
-| Trocar o Wi-Fi de aparelho já vinculado | Depende do modo de recuperação BLE do firmware. |
 | Ícones, splash e ícone de notificação | Provisórios (template do Expo). |
 | Publicação nas lojas (EAS, bundle id, contas) | Não feito. |
 
@@ -311,8 +344,10 @@ termômetro):
   se **sustente por 30 min**, e não só a diferença entre dois pontos; o
   limiar padrão (6 pontos) fica acima do erro de ~2 % de uma variação de
   10 °C;
-- a telemetria pode ganhar a temperatura interna do chip como referência
-  grosseira.
+- a telemetria traz `chip_temp_c`, a temperatura interna do ESP32-C3. Ela
+  fica alguns graus acima do ar com o Wi-Fi ligado e acompanha o ambiente
+  com atraso, mas basta para ver se as quedas noturnas acompanham o
+  resfriamento.
 
 ### 8.2 Modo de saída do A02YYUW
 O pino RX do sensor (nosso GPIO5) define processado × tempo real, e há uma

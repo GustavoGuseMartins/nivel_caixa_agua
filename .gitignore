@@ -10,6 +10,7 @@ __pycache__/
 # Builds
 build/
 firmware/build/
+firmware/build-signed/
 firmware/sdkconfig
 firmware/sdkconfig.old
 firmware/managed_components/

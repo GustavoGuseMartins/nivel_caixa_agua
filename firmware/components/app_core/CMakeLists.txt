@@ -7,6 +7,7 @@ set(APP_CORE_SRCS
     "src/telemetry.c"
     "src/semver.c"
     "src/dev_config.c"
+    "src/recovery.c"
 )
 
 if(ESP_PLATFORM)

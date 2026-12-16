@@ -16,6 +16,24 @@ menu "Monitor de Nivel"
         range 60 3600
         default 300
 
+    config NIVEL_RECOVERY_AFTER_MIN
+        int "Minutos sem Wi-Fi ate abrir o BLE de recuperacao (0 = desativado)"
+        range 0 1440
+        default 30
+        help
+            Aparelho ja configurado que fica este tempo sem Wi-Fi reinicia com
+            o BLE aberto, aceitando so novas credenciais de Wi-Fi.
+
+    config NIVEL_RECOVERY_WINDOW_MIN
+        int "Duracao da janela de recuperacao BLE (min)"
+        range 2 60
+        default 10
+
+    config NIVEL_RECOVERY_RETRY_MIN
+        int "Minutos tentando o Wi-Fi antigo entre janelas de recuperacao"
+        range 5 1440
+        default 50
+
     config NIVEL_OTA_ROLLBACK_TIMEOUT_S
         int "Prazo para imagem nova confirmar saude (s)"
         range 120 3600

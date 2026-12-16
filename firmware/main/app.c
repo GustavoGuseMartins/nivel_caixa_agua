@@ -19,7 +19,9 @@
 #include "board.h"
 #include "button.h"
 #include "cJSON.h"
+#include "chip_temp.h"
 #include "cloud.h"
+#include "coredump_upload.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -33,6 +35,7 @@
 #include "measure.h"
 #include "net.h"
 #include "ota.h"
+#include "recovery.h"
 #include "report_sched.h"
 #include "sp_event.h"
 #include "storage.h"
@@ -52,6 +55,7 @@ typedef enum {
     EV_CMD,
     EV_CLOUD_CONNECTED,
     EV_OTA_DONE,
+    EV_COREDUMP_DONE,
 } ev_type_t;
 
 typedef struct {
@@ -76,6 +80,8 @@ typedef struct {
     uint8_t        hold_stage;     /* feedback do botão: 0, 1 pairing, 2 sleep, 3 reset */
     bool           ota_running;
     char           ota_cmd_id[40]; /* comando que pediu o OTA, para o ack */
+    bool           coredump_pending; /* crash anterior ainda não enviado */
+    bool           coredump_running;
     int64_t        cloud_down_since_us;
     sp_sensor_status_t last_status;
     led_pattern_t  led_current;
@@ -231,6 +237,7 @@ static void measurement_cycle(void)
     t.min_free_heap = (uint32_t)esp_get_minimum_free_heap_size();
     t.valid_samples = m.burst.in_range;
     t.stddev_mm = m.burst.stddev_mm;
+    t.chip_temp_valid = chip_temp_read(&t.chip_temp_c);
 
     ESP_LOGI(TAG, "envio (%s) seq=%" PRIu32 " buffer=%u", telem_event_str(t.event), t.seq, s_app.buf_count);
     send_or_buffer(&t);
@@ -308,11 +315,34 @@ static void ota_task(void *arg)
     vTaskDelete(NULL);
 }
 
+static void coredump_task(void *arg)
+{
+    (void)arg;
+    esp_err_t err = coredump_upload(s_app.creds.api_base, s_app.device_id, s_app.creds.device_secret,
+                                    s_app.fw_version);
+    post(EV_COREDUMP_DONE, err == ESP_OK, NULL, 0);
+    vTaskDelete(NULL);
+}
+
+/* Uma tentativa por boot, já conectado e nunca junto com o OTA (duas sessões
+ * TLS além da do MQTT apertam a RAM do C3). Falhou: tenta no próximo boot. */
+static void maybe_start_coredump_upload(void)
+{
+    if (!s_app.coredump_pending || s_app.coredump_running || s_app.ota_running) {
+        return;
+    }
+    s_app.coredump_pending = false;
+    s_app.coredump_running = true;
+    if (xTaskCreate(coredump_task, "coredump", 8192, NULL, 3, NULL) != pdPASS) {
+        s_app.coredump_running = false;
+    }
+}
+
 static void start_ota(const char *cmd_id)
 {
-    if (s_app.ota_running) {
+    if (s_app.ota_running || s_app.coredump_running) {
         if (cmd_id) {
-            publish_cmd_ack(cmd_id, false, "OTA_IN_PROGRESS");
+            publish_cmd_ack(cmd_id, false, s_app.ota_running ? "OTA_IN_PROGRESS" : "BUSY");
         }
         return;
     }
@@ -452,6 +482,10 @@ static void handle_event(app_event_t *ev)
         s_app.cloud_down_since_us = 0;
         ota_mark_healthy();
         buffer_flush();
+        maybe_start_coredump_upload();
+        break;
+    case EV_COREDUMP_DONE:
+        s_app.coredump_running = false;
         break;
     case EV_OTA_DONE:
         s_app.ota_running = false;
@@ -470,7 +504,26 @@ static void handle_event(app_event_t *ev)
     free(ev->data);
 }
 
-void app_run(QueueHandle_t button_queue, uint32_t boot_count)
+/* Wi-Fi fora há muito tempo: reinicia com o BLE de recuperação aberto. */
+static void check_recovery(bool came_from_recovery)
+{
+    const recovery_cfg_t rc = {
+        .first_after_s = CONFIG_NIVEL_RECOVERY_AFTER_MIN * 60u,
+        .retry_after_s = CONFIG_NIVEL_RECOVERY_RETRY_MIN * 60u,
+    };
+    const recovery_input_t in = {
+        .came_from_recovery = came_from_recovery,
+        .wifi_down_s = net_disconnected_for_s(),
+        .busy = s_app.ota_running || s_app.coredump_running || s_app.hold_stage != 0 || button_is_pressed(),
+    };
+    if (recovery_due(&rc, &in)) {
+        ESP_LOGW(TAG, "sem Wi-Fi ha %" PRIu32 " s: abrindo BLE de recuperacao", in.wifi_down_s);
+        storage_set_boot_mode(BOOT_MODE_RECOVERY);
+        esp_restart();
+    }
+}
+
+void app_run(QueueHandle_t button_queue, uint32_t boot_count, bool came_from_recovery)
 {
     memset(&s_app, 0, sizeof(s_app));
     s_app.boot_count = boot_count;
@@ -488,6 +541,11 @@ void app_run(QueueHandle_t button_queue, uint32_t boot_count)
              boot_count, s_app.reset_reason, s_app.cfg.config_version);
 
     ota_boot_check(CONFIG_NIVEL_OTA_ROLLBACK_TIMEOUT_S);
+    chip_temp_init();
+    s_app.coredump_pending = coredump_pending();
+    if (s_app.coredump_pending) {
+        ESP_LOGW(TAG, "coredump do crash anterior sera enviado ao conectar");
+    }
     ESP_ERROR_CHECK(net_start());
 
     const cloud_handlers_t handlers = {
@@ -541,11 +599,12 @@ void app_run(QueueHandle_t button_queue, uint32_t boot_count)
             next_measure = uptime_s() + s_app.cfg.measure_interval_s;
         }
 
-        if (now >= next_ota && connected && !s_app.ota_running) {
+        if (now >= next_ota && connected && !s_app.ota_running && !s_app.coredump_running) {
             next_ota = now + CONFIG_NIVEL_OTA_CHECK_INTERVAL_H * 3600u;
             start_ota(NULL);
         }
 
+        check_recovery(came_from_recovery);
         update_led();
     }
 }

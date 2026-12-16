@@ -355,9 +355,13 @@ esp_err_t prov_run(const prov_config_t *cfg)
     wifi_prov_scheme_ble_set_service_uuid(SERVICE_UUID);
     wifi_prov_mgr_set_app_info("nivel", cfg->fw_version, NULL, 0);
 
-    static const char *const EPS[] = {"dev-info", "calib", "claim", "status"};
-    for (size_t i = 0; i < sizeof(EPS) / sizeof(EPS[0]); i++) {
-        ESP_ERROR_CHECK(wifi_prov_mgr_endpoint_create(EPS[i]));
+    /* Na recuperação o BLE abre sozinho (sem ninguém apertar o botão): só o
+     * Wi-Fi pode mudar. Calibração e vínculo exigem o pareamento pelo botão. */
+    ESP_ERROR_CHECK(wifi_prov_mgr_endpoint_create("dev-info"));
+    ESP_ERROR_CHECK(wifi_prov_mgr_endpoint_create("status"));
+    if (!cfg->recovery) {
+        ESP_ERROR_CHECK(wifi_prov_mgr_endpoint_create("calib"));
+        ESP_ERROR_CHECK(wifi_prov_mgr_endpoint_create("claim"));
     }
 
     uint8_t mac[6];
@@ -367,10 +371,12 @@ esp_err_t prov_run(const prov_config_t *cfg)
 
     ESP_ERROR_CHECK(wifi_prov_mgr_start_provisioning(WIFI_PROV_SECURITY_2, &sec2, name, NULL));
     wifi_prov_mgr_endpoint_register("dev-info", ep_dev_info, NULL);
-    wifi_prov_mgr_endpoint_register("calib", ep_calib, NULL);
-    wifi_prov_mgr_endpoint_register("claim", ep_claim, NULL);
     wifi_prov_mgr_endpoint_register("status", ep_status, NULL);
-    ESP_LOGI(TAG, "anunciando '%s' (PoP na etiqueta)", name);
+    if (!cfg->recovery) {
+        wifi_prov_mgr_endpoint_register("calib", ep_calib, NULL);
+        wifi_prov_mgr_endpoint_register("claim", ep_claim, NULL);
+    }
+    ESP_LOGI(TAG, "anunciando '%s' (PoP na etiqueta)%s", name, cfg->recovery ? " [recuperacao: so Wi-Fi]" : "");
 
     const int64_t start_us = esp_timer_get_time();
     int64_t bound_at_us = 0;

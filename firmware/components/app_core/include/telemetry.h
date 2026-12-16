@@ -45,6 +45,8 @@ typedef struct {
     uint32_t           min_free_heap;
     uint8_t            valid_samples;
     float              stddev_mm;
+    bool               chip_temp_valid;
+    float              chip_temp_c;   /**< omitido se chip_temp_valid == false */
 } telemetry_t;
 
 /** Escreve o JSON em `buf`. Devolve o tamanho (sem o '\0') ou -1 se não couber. */

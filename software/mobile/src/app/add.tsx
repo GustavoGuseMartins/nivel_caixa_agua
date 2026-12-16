@@ -4,11 +4,12 @@
  * medidas -> Wi-Fi -> nome -> vínculo -> pronto.
  */
 import { useQueryClient } from '@tanstack/react-query';
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import { useCameraPermissions } from 'expo-camera';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text } from 'react-native';
 
+import { QrScanner, WifiPicker, wifiReady } from '@/components/pairing';
 import { colors, space } from '@/components/theme';
 import { Banner, Button, Card, Field, P, Screen, Title } from '@/components/ui';
 import { API_URL } from '@/lib/env';
@@ -19,7 +20,6 @@ import {
   dedupeNetworks,
   finishOnServer,
   measureNow,
-  parseLabelQr,
   readDevInfo,
   setCalibration,
   validateCalibration,
@@ -59,10 +59,10 @@ export default function AddDevice() {
   const [password, setPassword] = useState('');
   const [name, setName] = useState("Caixa d'água");
   const [phase, setPhase] = useState<BindPhase | null>(null);
-  const [bound, setBound] = useState(false);
+  // Ref, não estado: o callback de desconexão é criado uma vez e precisa ver o valor atual.
+  const bound = useRef(false);
 
   const [camPerm, requestCamPerm] = useCameraPermissions();
-  const scanned = useRef(false);
 
   // Fecha a sessão BLE ao sair da tela.
   useEffect(() => () => dev.current?.disconnect(), []);
@@ -94,7 +94,7 @@ export default function AddDevice() {
     const d = await connectDevice(deviceName, pop.trim());
     dev.current = d;
     d.onDisconnected(() => {
-      if (!bound) {
+      if (!bound.current) {
         dev.current = null;
         setError('A conexão com o monitor caiu. Aproxime o celular e comece de novo.');
         setStep('intro');
@@ -133,16 +133,13 @@ export default function AddDevice() {
         else setStep('name');
         throw err;
       }
-      setBound(true);
+      bound.current = true;
       // O firmware encerra o BLE sozinho depois do CLOUD_BOUND.
       dev.current?.disconnect();
       await finishOnServer(api, info!.device_id, { name, calibration: calib });
       await qc.invalidateQueries({ queryKey: ['devices'] });
       setStep('done');
     });
-
-  const selected = networks.find((n) => n.ssid === ssid);
-  const needsPassword = !selected || selected.auth !== 0;
 
   return (
     <Screen>
@@ -161,7 +158,6 @@ export default function AddDevice() {
             onPress={async () => {
               const p = camPerm?.granted ? camPerm : await requestCamPerm();
               if (p.granted) {
-                scanned.current = false;
                 setStep('qr');
               } else setError('Sem acesso à câmera. Digite o código da etiqueta.');
             }}
@@ -178,30 +174,16 @@ export default function AddDevice() {
       )}
 
       {step === 'qr' && (
-        <>
-          <P>Aponte para o QR code da etiqueta do monitor.</P>
-          <View style={{ height: 320, borderRadius: 12, overflow: 'hidden' }}>
-            <CameraView
-              style={{ flex: 1 }}
-              barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-              onBarcodeScanned={({ data }) => {
-                if (scanned.current) return;
-                scanned.current = true;
-                try {
-                  const l = parseLabelQr(data);
-                  setPop(l.pop);
-                  setLabelName(l.name);
-                  setStep('intro');
-                  setError(null);
-                } catch (err) {
-                  setError(errorMessage(err));
-                  setTimeout(() => (scanned.current = false), 1500);
-                }
-              }}
-            />
-          </View>
-          <Button title="Cancelar" variant="secondary" onPress={() => setStep('intro')} />
-        </>
+        <QrScanner
+          onLabel={(l) => {
+            setPop(l.pop);
+            setLabelName(l.name);
+            setStep('intro');
+            setError(null);
+          }}
+          onError={setError}
+          onCancel={() => setStep('intro')}
+        />
       )}
 
       {step === 'search' && (
@@ -249,20 +231,16 @@ export default function AddDevice() {
       {step === 'wifi' && (
         <>
           <Title>Wi-Fi da casa</Title>
-          <P muted>Redes que o monitor encontrou (só 2,4 GHz).</P>
-          {networks.map((n) => (
-            <Pressable key={n.ssid} onPress={() => setSsid(n.ssid)} accessibilityRole="radio" accessibilityState={{ checked: n.ssid === ssid }}>
-              <Card style={n.ssid === ssid ? { borderColor: colors.primary, borderWidth: 2 } : undefined}>
-                <Text style={{ fontSize: 16 }}>
-                  {n.ssid} {n.auth === 0 ? '(aberta)' : ''}
-                </Text>
-              </Card>
-            </Pressable>
-          ))}
-          <Button title="Buscar redes de novo" variant="secondary" onPress={rescan} disabled={busy} />
-          <Field label="Nome da rede (se não aparecer acima)" value={ssid} onChangeText={setSsid} autoCapitalize="none" autoCorrect={false} />
-          {needsPassword && <Field label="Senha do Wi-Fi" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" />}
-          <Button title="Continuar" onPress={() => setStep('name')} disabled={!ssid || (needsPassword && password.length < 8)} />
+          <WifiPicker
+            networks={networks}
+            ssid={ssid}
+            onSsid={setSsid}
+            password={password}
+            onPassword={setPassword}
+            onRescan={rescan}
+            busy={busy}
+          />
+          <Button title="Continuar" onPress={() => setStep('name')} disabled={!wifiReady(networks, ssid, password)} />
         </>
       )}
 

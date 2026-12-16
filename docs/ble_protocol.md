@@ -156,8 +156,25 @@ App                         Backend                    Dispositivo
 - Prazo: 5 min para aparelho já configurado (volta ao modo normal); sem
   prazo para aparelho novo.
 
-## 6. Modo de recuperação (pendente)
-Se o aparelho já provisionado ficar **N minutos sem Wi-Fi** (proposta:
-30 min), ele abre o BLE por 10 min a cada hora, aceitando **somente**
-`prov-config` (novas credenciais), com o mesmo PoP. Calibração e claim
-exigem pareamento pelo botão.
+## 6. Modo de recuperação
+Implementado no firmware e no app (tela "Trocar Wi-Fi" do monitor); não
+testado em placa.
+
+Um aparelho já configurado que fica **30 min sem Wi-Fi** (roteador trocado,
+senha alterada) reinicia com o BLE aberto por **10 min**, com o mesmo nome
+`NIVEL-XXXX` e o mesmo PoP. Só existem os endpoints padrão (`prov-session`,
+`prov-scan`, `prov-config`), `dev-info` e `status`: **calibração e claim
+exigem o pareamento pelo botão**. Sem sucesso, ele volta ao modo normal e
+tenta o Wi-Fi gravado; se continuar fora, abre o BLE de novo depois de
+50 min (ciclo de 1 h). Os tempos ficam no `menuconfig`
+(`NIVEL_RECOVERY_*`; 0 desativa).
+
+- Com credenciais novas que conectam, `status` vai a `WIFI_OK` e logo a
+  `CLOUD_BOUND` (o vínculo é o mesmo); o aparelho reinicia em modo normal.
+- Se faltar energia durante a janela, ele volta em modo normal: o roteador
+  provavelmente também reiniciou.
+- Um boot de recuperação não acontece com OTA gravando nem com o botão
+  pressionado.
+
+O app confere que o `device_id` do `dev-info` é o da tela de onde o usuário
+veio antes de enviar o Wi-Fi, para não trocar a rede do monitor errado.

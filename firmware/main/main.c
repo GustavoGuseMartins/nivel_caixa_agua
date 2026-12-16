@@ -7,6 +7,9 @@
  *    ou vínculo com a nuvem, ou quando o usuário segura o botão por 3 s
  *    (a flag é gravada e o aparelho reinicia). Ao terminar, reinicia em
  *    modo normal — assim a pilha BLE nunca ocupa RAM na operação normal.
+ *  - RECUPERAÇÃO: aparelho configurado que ficou muito tempo sem Wi-Fi
+ *    abre o BLE por alguns minutos aceitando só novas credenciais de Wi-Fi
+ *    (docs/ble_protocol.md, seção 6). Depois volta ao modo normal.
  *  - NORMAL: medição, MQTT/TLS, config remota, OTA.
  */
 #include <string.h>
@@ -16,6 +19,7 @@
 #include "board.h"
 #include "button.h"
 #include "esp_app_desc.h"
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_system.h"
@@ -29,6 +33,11 @@
 #include "storage.h"
 
 static const char *TAG = "main";
+
+/* Sobrevive ao esp_restart (não a uma queda de energia): marca que o boot
+ * atual é a volta de uma janela de recuperação. */
+#define RECOVERY_MAGIC 0x52454356u /* "RECV" */
+static RTC_NOINIT_ATTR uint32_t s_recovery_marker;
 
 static QueueHandle_t s_button_q;
 
@@ -107,7 +116,7 @@ static void prov_button_task(void *arg)
     }
 }
 
-static void run_provisioning(const char *device_id, bool already_configured)
+static void run_provisioning(const char *device_id, bool already_configured, bool recovery)
 {
     /* Uma imagem nova que chegou até o pareamento é considerada saudável:
      * se não marcar, o bootloader faria rollback no próximo reboot. */
@@ -125,10 +134,16 @@ static void run_provisioning(const char *device_id, bool already_configured)
         .default_api_base = CONFIG_NIVEL_API_BASE_URL,
         .get_live = live_cb,
         .on_calibration = calib_cb,
-        .timeout_s = already_configured ? CONFIG_NIVEL_PAIRING_TIMEOUT_S : 0,
+        .timeout_s = recovery             ? CONFIG_NIVEL_RECOVERY_WINDOW_MIN * 60
+                     : already_configured ? CONFIG_NIVEL_PAIRING_TIMEOUT_S
+                                          : 0,
+        .recovery = recovery,
     };
     esp_err_t err = prov_run(&pc);
-    ESP_LOGI(TAG, "pareamento terminou: %s", err == ESP_OK ? "concluido" : "prazo expirou");
+    ESP_LOGI(TAG, "%s terminou: %s", recovery ? "recuperacao" : "pareamento",
+             err == ESP_OK ? "concluido" : "prazo expirou");
+    /* Janela de recuperação sem sucesso: o modo normal espera mais antes da próxima. */
+    s_recovery_marker = (recovery && err != ESP_OK) ? RECOVERY_MAGIC : 0;
     storage_set_boot_mode(BOOT_MODE_NORMAL);
     esp_restart();
 }
@@ -171,23 +186,33 @@ void app_main(void)
     seed_dev_credentials();
 
     boot_mode_t mode = storage_get_boot_mode();
+    if (mode == BOOT_MODE_RECOVERY && esp_reset_reason() != ESP_RST_SW) {
+        /* Faltou energia durante a janela: o roteador provavelmente também
+         * reiniciou, então tenta o Wi-Fi gravado antes de abrir o BLE de novo. */
+        mode = BOOT_MODE_NORMAL;
+        storage_set_boot_mode(mode);
+    }
     /* Inicializa o Wi-Fi antes de decidir: as credenciais ficam na NVS do esp_wifi. */
     ESP_ERROR_CHECK(net_init(mode == BOOT_MODE_NORMAL));
     bool configured = net_has_wifi_credentials() && storage_has_creds();
 
     char device_id[24];
     net_device_id(device_id, sizeof(device_id));
-    ESP_LOGI(TAG, "%s modo=%s configurado=%d", device_id,
-             mode == BOOT_MODE_PROVISIONING ? "pareamento" : "normal", configured);
+    static const char *const MODE_STR[] = {"normal", "pareamento", "recuperacao"};
+    ESP_LOGI(TAG, "%s modo=%s configurado=%d", device_id, MODE_STR[mode], configured);
 
-    if (mode == BOOT_MODE_PROVISIONING || !configured) {
+    bool came_from_recovery = esp_reset_reason() == ESP_RST_SW && s_recovery_marker == RECOVERY_MAGIC;
+    s_recovery_marker = 0;
+
+    if (mode != BOOT_MODE_NORMAL || !configured) {
         if (mode == BOOT_MODE_NORMAL) {
             /* Reinicia com o Wi-Fi sem reconexão automática. */
             storage_set_boot_mode(BOOT_MODE_PROVISIONING);
             esp_restart();
         }
-        run_provisioning(device_id, configured);
+        /* Recuperação só faz sentido para aparelho configurado; sem config é pareamento completo. */
+        run_provisioning(device_id, configured, mode == BOOT_MODE_RECOVERY && configured);
     }
 
-    app_run(s_button_q, boot_count);
+    app_run(s_button_q, boot_count, came_from_recovery);
 }

@@ -7,6 +7,7 @@
 #include "semver.h"
 #include "sp_event.h"
 #include "telemetry.h"
+#include "recovery.h"
 #include "test_harness.h"
 
 /* ------------------------------ backoff --------------------------------- */
@@ -244,6 +245,44 @@ static void test_telemetry_json_critical_and_overflow(void)
     CHECK(telemetry_to_json(&t, small, sizeof small) == -1);
 }
 
+static void test_telemetry_json_chip_temp(void)
+{
+    telemetry_t t = base_telem();
+    char buf[512];
+    CHECK(telemetry_to_json(&t, buf, sizeof buf) > 0);
+    CHECK(strstr(buf, "chip_temp_c") == NULL); /* sem leitura: campo ausente */
+    t.chip_temp_valid = true;
+    t.chip_temp_c = 41.26f;
+    CHECK(telemetry_to_json(&t, buf, sizeof buf) > 0);
+    CHECK(strstr(buf, ",\"chip_temp_c\":41.3}") != NULL);
+    t.chip_temp_c = 300.0f; /* fora da faixa do sensor: omitido */
+    CHECK(telemetry_to_json(&t, buf, sizeof buf) > 0);
+    CHECK(strstr(buf, "chip_temp_c") == NULL);
+}
+
+/* ------------------------------ recuperação ----------------------------- */
+
+static void test_recovery_due(void)
+{
+    const recovery_cfg_t c = {.first_after_s = 1800, .retry_after_s = 3000};
+    recovery_input_t in = {.came_from_recovery = false, .wifi_down_s = 1799, .busy = false};
+    CHECK(!recovery_due(&c, &in));
+    in.wifi_down_s = 1800;
+    CHECK(recovery_due(&c, &in));
+    in.busy = true; /* OTA gravando: espera */
+    CHECK(!recovery_due(&c, &in));
+    in.busy = false;
+    in.came_from_recovery = true; /* acabou de sair de uma janela: espera mais */
+    CHECK(!recovery_due(&c, &in));
+    in.wifi_down_s = 3000;
+    CHECK(recovery_due(&c, &in));
+    in.wifi_down_s = 0; /* conectado */
+    CHECK(!recovery_due(&c, &in));
+    const recovery_cfg_t off = {0, 0};
+    in.wifi_down_s = 100000;
+    CHECK(!recovery_due(&off, &in));
+}
+
 /* ------------------------------- semver --------------------------------- */
 
 static int cmp(const char *a, const char *b)
@@ -371,6 +410,8 @@ int main(void)
     RUN_TEST(test_telemetry_json_ok);
     RUN_TEST(test_telemetry_json_failure_is_null);
     RUN_TEST(test_telemetry_json_critical_and_overflow);
+    RUN_TEST(test_telemetry_json_chip_temp);
+    RUN_TEST(test_recovery_due);
     RUN_TEST(test_semver);
     RUN_TEST(test_config_parse_full_example);
     RUN_TEST(test_config_defaults_are_valid);

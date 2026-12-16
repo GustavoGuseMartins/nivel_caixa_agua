@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Monitor de Nível — API V0
-  version: 0.1.0
+  version: 0.2.0
   description: |
     API HTTPS do backend (implementada em software/backend).
 
@@ -385,6 +385,76 @@ paths:
         "204": { description: Nenhuma versão disponível }
         "401": { $ref: "#/components/responses/Error" }
 
+  /v1/device-api/coredump:
+    post:
+      tags: [device-api]
+      security:
+        - deviceBasic: []
+      summary: Envia o coredump do crash anterior
+      description: |
+        Conteúdo bruto da partição `coredump` (até 128 KiB), enviado no boot
+        seguinte a um crash. Decodificar com
+        `esp-coredump info_corefile --core-format raw -c arquivo.bin monitor_nivel.elf`
+        usando o `.elf` da mesma versão. O backend guarda os 5 mais recentes
+        por aparelho. Limite de 5 envios por hora: com 429 o firmware mantém
+        o coredump e tenta no próximo boot.
+      parameters:
+        - { name: X-Fw-Version, in: header, schema: { type: string } }
+        - name: X-Crash-Summary
+          in: header
+          description: "JSON plano com o resumo do crash (ex.: `exc_task`, `exc_pc`, `mcause`, `panic_reason`). Informativo; ignorado se inválido."
+          schema: { type: string, maxLength: 2048 }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "201":
+          description: Guardado
+          content:
+            application/json:
+              schema: { type: object, required: [id], properties: { id: { type: string, format: uuid } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/devices/{device_id}/coredumps:
+    parameters:
+      - $ref: "#/components/parameters/DeviceId"
+    get:
+      tags: [admin]
+      security:
+        - adminToken: []
+      summary: Lista os coredumps de um aparelho (sem o conteúdo)
+      responses:
+        "200":
+          description: Mais recentes primeiro
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CoredumpMeta" }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/coredumps/{id}:
+    get:
+      tags: [admin]
+      security:
+        - adminToken: []
+      summary: Baixa o conteúdo bruto de um coredump
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Partição bruta
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /v1/admin/firmware-releases:
     post:
       tags: [admin]
@@ -493,6 +563,18 @@ components:
         title: { type: string }
         message: { type: string }
 
+    CoredumpMeta:
+      type: object
+      required: [id, device_id, received_at, fw_version, summary, size]
+      properties:
+        id: { type: string, format: uuid }
+        device_id: { type: string }
+        received_at: { type: string, format: date-time }
+        fw_version: { type: [string, "null"] }
+        summary:
+          type: [object, "null"]
+          additionalProperties: { type: [string, number] }
+        size: { type: integer }
     FirmwareRelease:
       type: object
       required: [version, url, sha256, size]

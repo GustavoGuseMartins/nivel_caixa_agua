@@ -30,6 +30,7 @@ function RootStack() {
         <Stack.Screen name="index" options={{ title: 'Minhas caixas' }} />
         <Stack.Screen name="device/[id]/index" options={{ title: 'Monitor' }} />
         <Stack.Screen name="device/[id]/config" options={{ title: 'Configurações' }} />
+        <Stack.Screen name="device/[id]/wifi" options={{ title: 'Trocar Wi-Fi', gestureEnabled: false }} />
         <Stack.Screen name="add" options={{ title: 'Adicionar monitor', gestureEnabled: false }} />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>

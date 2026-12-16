@@ -111,6 +111,9 @@ int telemetry_to_json(const telemetry_t *t, char *buf, size_t len)
     w_printf(&w, ",\"min_free_heap\":%" PRIu32, t->min_free_heap);
     w_printf(&w, ",\"valid_samples\":%u", (unsigned)t->valid_samples);
     w_num_or_null(&w, "stddev_mm", t->stddev_mm, ok && t->stddev_mm >= 0.0f);
+    if (t->chip_temp_valid && isfinite(t->chip_temp_c) && t->chip_temp_c >= -40.0f && t->chip_temp_c <= 125.0f) {
+        w_printf(&w, ",\"chip_temp_c\":%.1f", (double)t->chip_temp_c);
+    }
     w_printf(&w, "}");
 
     return w.overflow ? -1 : (int)w.pos;

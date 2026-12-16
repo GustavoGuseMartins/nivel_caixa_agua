@@ -51,4 +51,8 @@ export type Telemetry = {
   min_free_heap?: number;
   valid_samples?: number;
   stddev_mm?: number | null;
+  /**
+   * Temperatura interna do ESP32-C3 em °C (sensor do chip). Fica alguns graus acima do ambiente com o Wi-Fi ligado; serve para correlacionar a deriva da medida com o calor, não como termômetro. Ausente se a leitura falhar.
+   */
+  chip_temp_c?: number;
 };

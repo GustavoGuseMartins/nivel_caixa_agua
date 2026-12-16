@@ -137,6 +137,7 @@ export default function DeviceScreen() {
 
       <Button title="Configurações" onPress={() => router.push({ pathname: '/device/[id]/config', params: { id } })} />
       <Button title="Medir agora" variant="secondary" onPress={() => command.mutate('measure_now')} loading={command.isPending} disabled={!d.online} />
+      <Button title="Trocar Wi-Fi" variant="secondary" onPress={() => router.push({ pathname: '/device/[id]/wifi', params: { id } })} />
       <Button title="Procurar atualização" variant="secondary" onPress={() => command.mutate('ota_check')} disabled={!d.online || command.isPending} />
       <Button title="Remover monitor" variant="danger" onPress={confirmRemove} loading={remove.isPending} />
     </ScrollView>

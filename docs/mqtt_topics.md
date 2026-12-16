@@ -15,7 +15,7 @@ seção 5).
 | `v1/devices/{id}/config` | nuvem → disp | 1 | **sim** | Subconjunto de `contracts/device_config.schema.json` usado pelo firmware |
 | `v1/devices/{id}/config/ack` | disp → nuvem | 1 | não | `{"config_version":3,"ok":true}` ou `{"config_version":3,"ok":false,"error":"INVALID_CALIBRATION"}` |
 | `v1/devices/{id}/cmd` | nuvem → disp | 1 | não | `{"id":"c1","cmd":"ota_check"}`, `{"id":"c2","cmd":"reboot"}`, `{"id":"c3","cmd":"measure_now"}` |
-| `v1/devices/{id}/cmd/ack` | disp → nuvem | 1 | não | `{"id":"c1","ok":true}` |
+| `v1/devices/{id}/cmd/ack` | disp → nuvem | 1 | não | `{"id":"c1","ok":true}`; erros: `UNKNOWN_CMD`, `OTA_IN_PROGRESS`, `BUSY` (enviando coredump), `OTA_FAILED`, `NO_MEMORY` |
 
 ## Notas
 - **Keepalive** de 60 s: com o *Last Will*, a queda de energia aparece em

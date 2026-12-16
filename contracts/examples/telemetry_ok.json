@@ -14,5 +14,6 @@
   "free_heap": 154320,
   "min_free_heap": 131072,
   "valid_samples": 15,
-  "stddev_mm": 2.4
+  "stddev_mm": 2.4,
+  "chip_temp_c": 38.5
 }
