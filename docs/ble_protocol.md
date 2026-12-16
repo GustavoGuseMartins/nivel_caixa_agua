@@ -1,7 +1,8 @@
-# Protocolo de Provisionamento BLE (rascunho — Marco 1)
+# Protocolo de Provisionamento BLE
 
 > Status: **implementado no firmware (Marco 3)**, ainda não testado em hardware.
-> App no Marco 5.
+> App implementado no Marco 5 (`software/mobile`), testado contra um aparelho
+> simulado; falta o teste com a placa.
 
 ## 1. Base: provisionamento oficial do ESP-IDF
 
@@ -15,8 +16,8 @@ componente de provisionamento da Espressif (transporte BLE,
 - Todo o tráfego (incluindo a senha do Wi-Fi) é cifrado com AES-GCM.
 - Ele já oferece **scan de redes feito pelo ESP**, o que é obrigatório no
   iOS (o app não consegue listar redes) e filtra as de 5 GHz.
-- Existem bibliotecas para o app (wrappers React Native das libs
-  oficiais da Espressif para Android/iOS), a validar no Marco 5.
+- O app usa `@orbital-systems/react-native-esp-idf-provisioning`, wrapper
+  React Native das bibliotecas oficiais da Espressif para Android e iOS.
 
 Endpoints customizados (JSON dentro da sessão cifrada) cobrem calibração,
 vínculo e status.
@@ -29,6 +30,13 @@ vínculo e status.
 | UUID do serviço | `108576ea-105e-4610-9c96-bdd4dccad1d6` |
 | Janela | 5 min após entrar em pareamento (configurável) |
 | LED | Piscando a 2 Hz |
+
+A etiqueta traz um QR no formato da Espressif, que o app lê para obter
+nome e PoP (também aceito pelos apps oficiais):
+
+```json
+{"ver":"v1","name":"NIVEL-A1B2","pop":"k3j9x2qz","transport":"ble"}
+```
 
 Os UUIDs das características de cada endpoint são derivados do UUID do
 serviço pelo próprio componente (bytes 12–13 substituídos).

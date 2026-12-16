@@ -70,7 +70,27 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y mosquitto && sudo systemctl stop mosquitto || true
       - run: npm ci
       - name: Tipos gerados dos contratos estão atualizados
-        run: npm run gen:types && git diff --exit-code src/generated
+        run: npm run gen:types && git diff --exit-code src/generated ../mobile/src/contracts
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: software/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: software/mobile/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test -- --ci
+      - name: Bundle JS (Android e iOS)
+        run: npm run export:check
+        env:
+          EXPO_OFFLINE: "1"

@@ -1,0 +1,9 @@
+node_modules/
+.expo/
+dist-check/
+ios/
+android/
+expo-env.d.ts
+google-services.json
+GoogleService-Info.plist
+.env

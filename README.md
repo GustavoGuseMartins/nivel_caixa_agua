@@ -20,7 +20,7 @@ Monorepo do ecossistema de software: firmware (ESP32-C3), backend e app.
 /software
   /backend          API, ingestão MQTT, alertas, push e OTA (Node/TypeScript)
     /deploy         Docker Compose da VPS (TimescaleDB, Mosquitto, API, Caddy)
-  /mobile           app React Native (Marco 5)
+  /mobile           app React Native/Expo: onboarding BLE, gráficos, alertas, push
 /hardware           esquemático KiCad, especificação e BOM (ver hardware/README.md)
 ```
 
@@ -32,7 +32,7 @@ Monorepo do ecossistema de software: firmware (ESP32-C3), backend e app.
 | 2 | Driver A02YYUW, pipeline de sinal, nível/volume, testes em host | ✅ (falta validar em bancada) |
 | 3 | Botão/LED, BLE + NVS, Wi-Fi/MQTT, WDT, OTA | ✅ compila; falta testar em placa |
 | 4 | Backend, motor de alertas, push, OTA e deploy | ✅ testado (unidade, Postgres e Mosquitto reais); deploy na VPS pendente |
-| 5 | App React Native | ⏳ |
+| 5 | App React Native | ✅ testes, typecheck e bundle; falta testar em celular e com a placa |
 
 Decisões e questões abertas: [`docs/architecture.md`](docs/architecture.md).
 
@@ -58,6 +58,12 @@ Backend (detalhes em [`software/backend/README.md`](software/backend/README.md))
 
 ```bash
 cd software/backend && npm install && DATABASE_URL=postgres://postgres@localhost:5432/nivel_test npm test
+```
+
+App (detalhes em [`software/mobile/README.md`](software/mobile/README.md)):
+
+```bash
+cd software/mobile && npm install && npm run typecheck && npm test
 ```
 
 Compilar e gravar o firmware (com ESP-IDF v5.5 instalado e exportado):

@@ -9,7 +9,7 @@ especificação original (`software_monitor_nivel_v0.md`) e as questões em aber
 |---|------|---------|--------|
 | D1 | Alimentação | Fonte ligada na tomada (5 V). Wi-Fi e MQTT ficam conectados; Deep Sleep só no "desligar" pelo botão. | **Decidido** |
 | D2 | Ciclo | Mede localmente com mais frequência (30–60 s) e transmite a cada 5–15 min ou na hora, em evento crítico. | **Decidido** |
-| D3 | App mobile | React Native (TypeScript). | **Decidido** |
+| D3 | App mobile | React Native (TypeScript) com Expo SDK 58 (*development build*, não Expo Go) e expo-router. Ver seção 7. | **Decidido** |
 | D4 | Infra | VPS própria, serviços em Docker Compose. | **Decidido** |
 | D5 | Idioma | Código e identificadores em inglês; docs, app e mensagens em pt-BR. | **Decidido** |
 | D6 | Firmware | ESP-IDF **v5.5.x** puro (CMake/`idf.py`), sem PlatformIO. | Proposto |
@@ -255,9 +255,46 @@ novas. O Caddy serve os binários com cache imutável.
 | Comandos com confirmação na API | O ack do firmware só vai para o log; o app ainda não vê o resultado. |
 | Várias instâncias do backend | Fora do escopo da V0 (ver "Componentes"). |
 
-## 7. Questões técnicas abertas
+## 7. App mobile
 
-### 7.1 Deriva térmica × alerta de queda anormal
+Código em `/software/mobile`. Detalhes de uso em `software/mobile/README.md`.
+
+| Camada | Escolha |
+|---|---|
+| Base | Expo SDK 58, React Native 0.88, expo-router (rotas tipadas, grupos protegidos por sessão) |
+| Dados | Cliente HTTP próprio, tipado pelo OpenAPI, com TanStack Query para cache e atualização |
+| Sessão | Tokens no `expo-secure-store`; em 401 faz um único refresh por vez e, se ele falhar, volta ao login |
+| BLE | `@orbital-systems/react-native-esp-idf-provisioning` (libs oficiais da Espressif), Security 2 |
+| Push | `@react-native-firebase/messaging`, opcional na compilação (sem os arquivos do Firebase o app compila sem push) |
+| Gráfico | SVG próprio (`react-native-svg`): linha da média com faixa mín–máx e quebra onde não há dados |
+
+O onboarding é uma função pura (`src/lib/onboarding/flow.ts`) sobre uma
+interface mínima do aparelho (`sendData`, `scanWifiList`, `provision`).
+Assim ele é testado contra um simulador que segue o firmware. Decisões:
+
+- O token de claim é pedido logo antes do envio. Se o firmware responder
+  `CLAIM_REJECTED`, o app tenta mais uma vez com um token novo, porque o
+  token pode ter expirado enquanto o usuário digitava a senha.
+- A calibração é enviada ao aparelho por BLE (vale já na primeira leitura)
+  e depois gravada no backend com `PUT /config`, que prevalece.
+- O `api_base` só é enviado ao aparelho se for `https://`. Em
+  desenvolvimento (`http://`) o firmware usa o padrão gravado nele.
+- Textos do alerta de anomalia seguem a regra de produto: "queda anormal de
+  nível", sem prometer detectar microvazamentos.
+
+### Pendências do app
+
+| Item | Situação |
+|---|---|
+| Teste em celular e com a placa | Não feito. Validado com testes (cliente, onboarding simulado, navegação), typecheck, bundle Android/iOS e `expo prebuild` Android. |
+| Tocar na notificação abre a caixa | Não implementado; com o app aberto, a notificação só atualiza os dados. |
+| Trocar o Wi-Fi de aparelho já vinculado | Depende do modo de recuperação BLE do firmware. |
+| Ícones, splash e ícone de notificação | Provisórios (template do Expo). |
+| Publicação nas lojas (EAS, bundle id, contas) | Não feito. |
+
+## 8. Questões técnicas abertas
+
+### 8.1 Deriva térmica × alerta de queda anormal
 A velocidade do som varia ≈ 0,18 %/°C. Se o sensor não compensar
 internamente, o resfriamento noturno **aumenta** a distância medida, o que
 parece uma queda de nível justamente na janela do alerta:
@@ -277,17 +314,17 @@ termômetro):
 - a telemetria pode ganhar a temperatura interna do chip como referência
   grosseira.
 
-### 7.2 Modo de saída do A02YYUW
+### 8.2 Modo de saída do A02YYUW
 O pino RX do sensor (nosso GPIO5) define processado × tempo real, e há uma
 variante "UART controlled". O driver suporta os três modos; o padrão é
 **processado** (TX em repouso alto). Confirmar com o lote recebido.
 
-### 7.3 Retorno do sensor sem eco / abaixo da zona cega
+### 8.3 Retorno do sensor sem eco / abaixo da zona cega
 Ainda não se sabe o que o A02YYUW envia sem eco (0? 0xFFFF? nada?). Hoje
 qualquer valor fora de `[30, 4500]` é tratado como fora de faixa. Validar
 em bancada.
 
-## 8. Divergências em relação à especificação original
+## 9. Divergências em relação à especificação original
 
 | Item da spec | Mudança | Motivo |
 |---|---|---|
@@ -303,7 +340,7 @@ em bancada.
 | — | Reset de fábrica (botão 10 s) | Trocar de dono / limpar credenciais. |
 | — | BLE de recuperação automático após N min sem Wi-Fi (só troca de credenciais, com PoP) | Troca de senha do roteador sem subir no telhado. |
 
-## 9. Custos e volume de dados
+## 10. Custos e volume de dados
 1000 dispositivos enviando a cada 5 min = 288 mil linhas/dia (~1 GB/mês sem
 compressão). Mitigação:
 - `report_deadband_pct` + `heartbeat_interval_s` (envia só se mudou);
