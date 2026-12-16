@@ -32,7 +32,19 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from gen_schematic import parse, find, findall  # noqa: E402
+from gen_schematic import dump, parse, find, findall  # noqa: E402
+
+
+def _xy_points(node):
+    """Pontos (start/end/xy) de um item gráfico em s-expression."""
+    pts = []
+    for x in node:
+        if isinstance(x, list) and x:
+            if str(x[0]) in ("start", "end", "xy", "mid"):
+                pts.append(x)
+            else:
+                pts.extend(_xy_points(x))
+    return pts
 
 # o fp-lib-table global do KiCad usa esta variável (fora da GUI ela não existe)
 os.environ.setdefault("KICAD7_FOOTPRINT_DIR", "/usr/share/kicad/footprints")
@@ -53,7 +65,7 @@ LOCAL_FP_DIR = os.path.join(OUT_DIR, LOCAL_FP_LIB + ".pretty")
 # Coordenadas da placa em mm, origem no canto superior esquerdo, Y para baixo.
 # A placa é deslocada para (OX, OY) na folha do KiCad.
 OX, OY = 100.0, 100.0
-BOARD_W, BOARD_H = 66.0, 50.0
+BOARD_W, BOARD_H = 52.0, 34.0
 CORNER_R = 2.0
 # Furos M3 (3,2 mm) a 3,5 mm das bordas. Ajustar à caixa hermética escolhida.
 HOLES = [(3.5, 3.5), (BOARD_W - 3.5, 3.5), (3.5, BOARD_H - 3.5), (BOARD_W - 3.5, BOARD_H - 3.5)]
@@ -61,46 +73,50 @@ HOLES = [(3.5, 3.5), (BOARD_W - 3.5, 3.5), (3.5, BOARD_H - 3.5), (BOARD_W - 3.5,
 # --------------------------------------------------------------------------
 # Posicionamento: ref -> (x, y, rotação em graus). Tudo no Top Layer.
 # --------------------------------------------------------------------------
-U1_X, U1_Y = 40.0, 13.4  # antena (topo do módulo) a 0,3 mm da borda superior
+# Antena para FORA da borda superior (posição preferida pela Espressif): a
+# borda da placa passa na divisa entre a antena e os pads do módulo, então não
+# sobra área morta de keep-out dentro da placa.
+U1_X, U1_Y = 26.0, 6.85
 PLACEMENT = {
-    # Núcleo MCU: antena na borda superior, keep-out total sob ela
+    # Núcleo MCU
     "U1": (U1_X, U1_Y, 0),
-    "C3": (27.5, 7.7, 180),  # colado ao pino 3V3 (1)
-    # Reset (EN) e boot/strapping, à esquerda do módulo
-    "SW1": (14.5, 8.6, 0),
-    "R3": (22.6, 7.3, 0),
-    "C9": (22.6, 9.7, 180),
-    "SW2": (14.5, 17.0, 0),
-    "R4": (26.6, 16.8, 0),
-    "R5": (26.6, 18.5, 0),
-    "R10": (26.6, 14.9, 180),
-    "D1": (23.4, 14.9, 0),
+    "C3": (14.4, 1.1, 180),  # colado ao pino 3V3 (1)
+    # EN: R3/C9 no alto à esquerda; strappings ao lado dos pinos 7/8
+    "R3": (10.8, 1.1, 0),
+    "C9": (10.8, 2.7, 180),
+    "R4": (14.6, 9.85, 0),
+    "R5": (14.6, 11.45, 0),
+    # Botões e LED de debug logo abaixo do módulo
+    "SW1": (19.9, 16.9, 0),
+    "SW2": (27.45, 16.9, 0),
+    "R10": (18.0, 21.8, 0),
+    "D1": (21.2, 21.8, 0),
     # Filtro Pi + sensor A02YYUW (J2 na borda esquerda, U4/R7/R8 colados)
-    "J2": (5.2, 25.0, 90),
-    "U4": (11.5, 23.0, 0),
-    "R7": (15.2, 22.05, 180),
-    "R8": (15.2, 23.95, 180),
-    "C4": (11.2, 28.0, 0),
-    "C2": (11.2, 29.8, 0),
-    "C8": (11.2, 31.8, 0),
-    "FB1": (15.0, 31.8, 180),
+    "J2": (5.2, 17.0, 90),
+    "U4": (11.0, 15.0, 0),
+    "R7": (14.6, 14.05, 180),
+    "R8": (14.6, 15.95, 180),
+    "C4": (11.2, 19.9, 0),
+    "C2": (11.2, 21.6, 0),
+    "C8": (11.2, 23.5, 0),
+    "FB1": (14.4, 23.5, 180),
     # Proteção e regulação 3,3 V (cobre de dissipação no tab do U3)
-    "F1": (36.0, 45.8, 180),
-    "C5": (31.6, 44.6, 90),
-    "U3": (24.6, 43.0, 180),
-    "C1": (21.4, 38.4, 0),
-    "C6": (17.4, 41.0, 90),
-    "C7": (17.4, 45.0, 90),
-    # USB-C na borda inferior + ESD colado ao conector
-    "J1": (46.0, BOARD_H - 3.15, 0),
-    "U2": (46.0, 35.6, 270),
-    "R1": (40.6, 39.4, 90),
-    "R2": (51.4, 39.4, 90),
-    # Strapping do GPIO2, pull-up do botão e interface da tampa (J3 à direita)
-    "R11": (52.4, 10.4, 180),
-    "R6": (52.4, 11.9, 180),
-    "R9": (54.4, 26.5, 0),
-    "J3": (61.2, 25.5, 90),
+    "U3": (16.5, 29.6, 180),
+    "C6": (8.4, 29.6, 270),
+    "C7": (10.6, 29.6, 90),
+    "C1": (17.5, 25.0, 0),
+    "F1": (23.2, 29.6, 90),
+    "C5": (23.2, 24.6, 0),
+    # USB-C na borda inferior + ESD logo acima
+    "J1": (33.0, BOARD_H - 3.15, 0),
+    "U2": (33.0, 19.6, 270),
+    "R1": (26.4, 26.3, 90),
+    "R2": (39.6, 26.3, 90),
+    # GPIO2/GPIO3 à direita do módulo e interface da tampa (J3 na borda direita)
+    "R11": (38.4, 3.85, 180),
+    "R6": (38.4, 5.45, 180),
+    "R9": (40.5, 18.0, 0),
+    "J3": (47.2, 17.0, 90),
 }
 
 # --------------------------------------------------------------------------
@@ -128,16 +144,21 @@ DRU = """(version 1)
 
 SILK_LABELS = [
     # (texto, x, y, rotação, tamanho)
-    ("Monitor-Nivel-V0 Rev1.0", 40.0, 23.4, 0, 1.0),
-    ("J1 (5V USB-C)", 46.0, 40.0, 0, 0.8),
-    ("SW1 RST", 14.5, 5.0, 0, 0.8),
-    ("SW2 BOOT", 14.5, 13.2, 0, 0.8),
+    ("J1 (5V USB-C)", 42.3, 29.2, 90, 0.8),
+    ("SW1 RST", 19.9, 20.35, 0, 0.8),
+    ("SW2 BOOT", 27.45, 20.35, 0, 0.8),
     # J2: nomes do lado do sensor (chicote DFRobot), pino 1 embaixo
-    ("J2 A02YYUW", 5.6, 34.6, 0, 0.8),
-    ("1VCC 2GND 3RX 4TX", 6.8, 36.0, 0, 0.8),
-    ("J3 TAMPA", 59.2, 32.6, 0, 0.8),
-    ("1 3V3 2 LED", 59.2, 34.0, 0, 0.8),
-    ("3 BTN 4 GND", 59.2, 35.4, 0, 0.8),
+    ("J2 A02YYUW", 4.6, 24.7, 0, 0.8),
+    ("4TX 3RX", 4.6, 7.9, 0, 0.8),
+    ("2GND 1VCC", 4.6, 9.2, 0, 0.8),
+    ("J3 TAMPA", 47.2, 24.7, 0, 0.8),
+    ("4GND 3BTN", 47.2, 7.9, 0, 0.8),
+    ("2LED 1 3V3", 47.2, 9.2, 0, 0.8),
+]
+# Serigrafia do Bottom (espelhada): identificação da placa
+BOTTOM_LABELS = [
+    ("Monitor-Nivel-V0 Rev1.0", 29.5, 10.4, 0, 0.9),
+    ("ESP32-C3 + A02YYUW", 29.5, 12.2, 0, 0.9),
 ]
 
 # Posição absoluta das referências onde a padrão (acima do componente)
@@ -145,11 +166,14 @@ SILK_LABELS = [
 # de SILK_LABELS já identifica o componente).
 REF_POS = {
     "J1": None, "J2": None, "J3": None, "SW1": None, "SW2": None,
-    "R4": (24.2, 16.8, 0), "R5": (24.2, 18.5, 0), "R10": (26.6, 13.6, 0),
-    "R11": (55.0, 10.4, 0), "R6": (55.0, 12.0, 0),
-    "R7": (15.2, 20.9, 0), "R8": (15.2, 25.1, 0),
-    "C4": (13.6, 28.0, 0), "C2": (13.6, 29.8, 0), "C8": (11.2, 33.3, 0), "FB1": (17.8, 31.8, 0),
-    "R1": (39.0, 39.4, 90), "R2": (53.0, 39.4, 90),
+    "U1": (26.0, 10.0, 0), "U3": (13.0, 26.4, 0),
+    "R3": (8.3, 1.1, 0), "C9": (8.3, 2.7, 0),
+    "R4": (12.2, 9.85, 0), "R5": (12.2, 11.45, 0),
+    "R7": (14.6, 12.9, 0), "R8": (14.6, 17.1, 0),
+    "C4": (13.5, 19.9, 0), "C2": (13.5, 21.6, 0), "C8": (11.2, 25.1, 0), "FB1": (16.9, 23.5, 0),
+    "R10": (15.55, 21.8, 0), "D1": (23.6, 21.8, 0), "C1": (20.2, 25.0, 0),
+    "C6": (8.4, 32.0, 0), "C7": (10.6, 32.0, 0),
+    "R11": (41.0, 3.85, 0), "R6": (41.0, 5.45, 0), "R2": (41.0, 26.3, 90),
 }
 
 
@@ -174,7 +198,19 @@ def make_local_footprints():
                            '(property pad_prop_heatsink) (layers "*.Cu" "F.Mask") (zone_connect 2))')
         out.append(ln)
     text = "\n".join(out) + "\n"
-    text = text.replace('(descr "RF Module,', '(descr "EPAD com vias 0,3 mm (JLCPCB 2 camadas). RF Module,', 1)
+    # A antena fica para fora da placa: a serigrafia que passa da linha dos
+    # pads (y < -6.85) não seria impressa e só gera aviso de borda no DRC.
+    tree = parse(text)[0]
+    keep = []
+    for item in tree:
+        if isinstance(item, list) and item and str(item[0]) in ("fp_line", "fp_poly") \
+                and find(item, "layer") and find(item, "layer")[1] == "F.SilkS":
+            ys = [float(v[2]) for v in _xy_points(item)]
+            if min(ys) < -6.85:
+                continue
+        keep.append(item)
+    text = dump(keep) + "\n"
+    text = text.replace('(descr "RF Module,', '(descr "EPAD com vias 0,3 mm (JLCPCB 2 camadas); sem serigrafia na antena. RF Module,', 1)
     os.makedirs(LOCAL_FP_DIR, exist_ok=True)
     with open(os.path.join(LOCAL_FP_DIR, "ESP32-C3-WROOM-02.kicad_mod"), "w") as fh:
         fh.write(text)
@@ -432,7 +468,7 @@ def build():
     cu.AddLayer(pcbnew.F_Cu)
     cu.AddLayer(pcbnew.B_Cu)
     add_zone(board, None, cu,
-             rect_poly(U1_X - 14.25, -1.0, U1_X + 14.25, ko_y1), name="ANTENA_KEEPOUT", rule_area=True)
+             rect_poly(U1_X - 14.25, ko_y1 - 6.5, U1_X + 14.25, ko_y1), name="ANTENA_KEEPOUT", rule_area=True)
     # Sob o corpo do módulo (entre as fileiras de pads): sem trilhas e sem vias
     # em nenhuma camada, para manter o GND contínuo sob o ESP32-C3. O cobre
     # de GND (zonas) continua permitido.
@@ -463,6 +499,8 @@ def build():
 
     for text, x, y, rot, size in SILK_LABELS:
         add_text(board, text, x, y, rot, size)
+    for text, x, y, rot, size in BOTTOM_LABELS:
+        add_text(board, text, x, y, rot, size, layer=pcbnew.B_SilkS).SetMirrored(True)
     return board
 
 
@@ -548,6 +586,24 @@ def preroute_usb(board):
                           (xdp - 0.5, u1_dp[1]), u1_dp], w)
 
 
+def preroute_sensor(board):
+    """UART do sensor em linha reta: J2 → U4 (USBLC6, flow-through) → R7/R8.
+    O GND (pino 2) e o +3V3_SENS (pino 5) do U4 ficam entre as duas linhas e
+    saem por vias."""
+    nets = board.GetNetsByName()
+    tx, rx = nets["/SENS_TX"], nets["/SENS_RX"]
+    w = NETCLASSES["Default"][0]
+    u4 = {n: pad_xy(board, "U4", n) for n in "123456"}
+    add_track(board, tx, [pad_xy(board, "J2", "4"), u4["1"], u4["6"], pad_xy(board, "R7", "2")], w)
+    add_track(board, rx, [pad_xy(board, "J2", "3"), u4["3"], u4["4"], pad_xy(board, "R8", "2")], w)
+    vg = (u4["2"][0] - 1.0, u4["2"][1])
+    add_track(board, nets["GND"], [u4["2"], vg], 0.3)
+    add_via(board, nets["GND"], vg)
+    vs = (u4["5"][0] + 0.85, u4["5"][1])
+    add_track(board, nets["/+3V3_SENS"], [u4["5"], vs], 0.3)
+    add_via(board, nets["/+3V3_SENS"], vs)
+
+
 def import_ses(board, ses_path):
     """Importa trilhas e vias de um arquivo .ses do Freerouting.
 
@@ -606,7 +662,7 @@ def fill_and_save(board):
     board.Save(PCB)
 
 
-def freeroute(board, ses_out, passes=30):
+def freeroute(board, ses_out, passes=60):
     """Exporta DSN, roda o Freerouting e grava o .ses em ses_out."""
     jar = os.environ.get("FREEROUTING_JAR")
     if not jar or not os.path.exists(jar):
@@ -650,6 +706,7 @@ def main():
     write_project_rules()
     board = build()
     preroute_usb(board)
+    preroute_sensor(board)
     board.Save(PCB)
     # Recarrega para que as classes de rede do .kicad_pro sejam aplicadas
     board = pcbnew.LoadBoard(PCB)

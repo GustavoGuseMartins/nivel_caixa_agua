@@ -104,15 +104,19 @@ de fixação (MP) de J2/J3 vão ao GND.
    ancoram no plano e ajudam na fixação mecânica e no ESD.
 7. **U1 usa o footprint local `MonitorNivel:ESP32-C3-WROOM-02`**: é o do KiCad
    com as vias do EPAD trocadas de 15× 0,2 mm por 9× 0,3 mm (furo mínimo da
-   JLCPCB em 2 camadas). Pads e keep-out da antena são os mesmos.
+   JLCPCB em 2 camadas). Pads e keep-out da antena são os mesmos; a serigrafia
+   da região da antena foi tirada, porque ela fica fora da placa.
 
-## PCB (layout V0, primeira versão)
+## PCB (layout V0, versão compacta)
 
 ![Top](docs/monitor_nivel_v0_pcb_top.png)
 
+![Bottom (vista espelhada)](docs/monitor_nivel_v0_pcb_bottom.png)
+
 | Item | Valor |
 |---|---|
-| Placa | 66 × 50 mm, cantos R2, 2 camadas, 1,6 mm, HASL sem chumbo |
+| Placa | **52 × 34 mm** (a 1ª versão tinha 66 × 50 mm, −46 % de área), cantos R2, 2 camadas, 1,6 mm, HASL sem chumbo |
+| Antena | a ponta do **ESP32-C3-WROOM-02** (6,85 mm) fica **para fora** da borda superior, posição preferida pela Espressif |
 | Montagem | todos os componentes no **Top** (Economic PCBA, um estêncil) |
 | Fixação | 4 furos M3 (3,2 mm, NPTH) a 3,5 mm das bordas: **provisório**, ajustar à caixa |
 | Regras | trilha mín. 0,15 mm, folga mín. 0,15 mm, via 0,6/0,3 mm, furo mín. 0,3 mm, cobre a 0,4 mm da borda |
@@ -128,14 +132,22 @@ Classes de rede (ficam no `.kicad_pro`):
 
 O USB usa 0,2 mm para passar entre os pads de 0,5 mm do USB-C. Em USB
 Full-Speed (12 Mbit/s) a impedância e o casamento de comprimento não são
-críticos; o par é curto, paralelo e fica no Top, exceto o cruzamento de 4,6 mm
-do D- atrás do USB-C.
+críticos; o par é curto (D+ 25,5 mm, D- 28,2 mm), paralelo e fica no Top sobre
+o plano de GND do Bottom, exceto o cruzamento de 4,6 mm do D- atrás do USB-C.
 
 ### Posicionamento
 
-- **U1** na borda superior, com o topo do módulo a 0,3 mm da borda. A área da
-  antena tem keep-out de cobre em F.Cu e B.Cu duas vezes: a zona que já vem no
-  footprint e a área `ANTENA_KEEPOUT` da placa (cerca de 5 mm além de cada lado do módulo).
+O layout foi compactado tirando os espaços vazios, sem mexer no que protege o
+sinal: USB curto no Top sobre GND contínuo, filtro e ESD do sensor colados no
+J2, desacoplamento junto dos pinos, plano de GND no Bottom e keep-outs sob o
+módulo e sob a carcaça do USB-C.
+
+- **U1** centrado na borda superior, com a **antena para fora da placa**
+  (6,85 mm do módulo passam da borda). Assim não há cobre nem FR-4 sob a antena
+  e a área de keep-out que antes ocupava a placa deixou de existir. A área
+  `ANTENA_KEEPOUT` (5 mm além de cada lado da antena) continua no arquivo e
+  fica fora da placa. **A caixa precisa deixar a antena livre** e longe de
+  metal e da água.
 - **Sob o corpo do U1** (área `U1_SEM_TRILHAS`): nenhuma trilha ou via nas duas
   camadas, só o plano de GND. O EPAD vai ao GND do Bottom pelas 9 vias.
 - **J1 (USB-C)** na borda inferior, 0,5 mm para fora da placa para o plugue
@@ -143,11 +155,16 @@ do D- atrás do USB-C.
   (área `J1_SEM_TRILHAS`, Top) não passam trilhas nem vias: a carcaça é GND e
   encosta na máscara.
 - **J2 (sensor)** na borda esquerda, com **U4**, **R7/R8** e os capacitores do
-  filtro Pi (**C2/C4/C8**, **FB1**) colados nele. **J3 (tampa)** na borda direita.
-- **F1 → C5 → U3** na parte de baixo. O tab do **U3** (`+3V3`) tem uma área de
-  cobre de 7 × 7 mm no Top (zona `U3_DISSIPACAO`) para dissipar a queda 5 V → 3,3 V.
-- **C3** colado ao pino 3V3 do U1; **R3/C9** e **SW1** no `EN`; **R4/R5** e
-  **SW2** nos strappings; **R6/R11** à direita do módulo, junto do `GPIO3`/`GPIO2`.
+  filtro Pi (**C2/C4/C8**, **FB1**) colados nele. **J3 (tampa)** na borda
+  direita, com **R9** ao lado.
+- **F1 → C5 → U3 → C6/C7** no canto inferior esquerdo, entre o J2 e o J1. O tab do
+  **U3** (`+3V3`) tem uma área de cobre no Top (zona `U3_DISSIPACAO`) para
+  dissipar a queda 5 V → 3,3 V.
+- **SW1 (RST)** e **SW2 (BOOT)** logo abaixo do módulo, com **R10/D1** embaixo.
+- **C3** colado ao pino 3V3 do U1; **R3/C9** no `EN`; **R4/R5** nos
+  strappings; **R6/R11** à direita do módulo, junto do `GPIO3`/`GPIO2`.
+- O nome da placa fica na **serigrafia do Bottom**, porque não sobrou espaço no Top.
+- Os 4 furos M3 ficam nos cantos.
 
 ### Roteamento
 
@@ -156,10 +173,16 @@ do D- atrás do USB-C.
   subindo pela direita do módulo com D+ por fora. No USB-C, A7 (D-) desce por
   uma via atrás dos pads e volta ao Top entre as trilhas. O GND e o VBUS do U2
   ficam presos entre D+ e D- e saem por vias.
-- **Restante pelo Freerouting 1.9**, com o GND do Bottom passado como plano.
-  O Bottom ficou quase inteiro de GND: cerca de 117 mm de trilha, a maior parte
-  de `+3V3` e `LED_STATUS` atravessando para a direita, mais trechos curtos de
-  `UART1_TX`, `+5V`, `VBUS` e do cruzamento do D-.
+- **UART do sensor pré-roteado** (`preroute_sensor`): J2 → U4 em flow-through
+  (pinos 1↔6 e 3↔4) → R7/R8, sem desvios. O GND e o `+3V3_SENS` do U4 saem
+  por vias curtas.
+- **Restante pelo Freerouting 1.9** (60 passes), com o GND do Bottom passado
+  como plano. O Bottom ficou quase inteiro de GND: cerca de 116 mm de trilha,
+  principalmente `LED_STATUS`, `+3V3` e `EN` atravessando a placa, mais trechos
+  curtos de `UART1_TX/RX`, `LED_DBG`, `VBUS`, `+5V`, `+3V3_SENS` e do
+  cruzamento do D-. Quatro trilhas do Bottom (`+3V3`, `+5V`, `VBUS` e
+  `LED_STATUS`) cruzam sob o par USB em ângulo reto, sem correr paralelas a ele;
+  em Full-Speed isso não afeta o sinal.
 - **GND** em zona nas duas camadas, com alívio térmico (a blindagem do J1 liga
   direto). Ilhas sem conexão são removidas.
 
@@ -202,9 +225,14 @@ existe em outros Pythons. Fora da GUI, o script define `KICAD7_FOOTPRINT_DIR`
 - [ ] **Ordem dos pinos do J2**: confirmar no chicote do `A02YYUW` comprado
       (hoje segue o padrão DFRobot). Se mudar, só o roteamento do J2 é afetado.
 - [ ] **Furos de fixação e tamanho da placa**: ajustar à caixa hermética escolhida.
+      A caixa precisa de espaço para a antena que sai da placa (6,85 mm além da
+      borda superior) e para o plugue do USB-C.
+- [ ] **Bordas de manuseio (edge rails) na JLCPCB**: com o módulo e o USB-C
+      passando das bordas superior e inferior, a montagem pode pedir trilhos
+      nas bordas esquerda e direita (opção *Edge Rails* no pedido). Se pedir nas
+      quatro, o módulo bate no trilho de cima.
 - [ ] **Revisão manual das rotas automáticas**: o Freerouting deixou alguns
-      desvios que podem ser limpos à mão (por exemplo, o laço entre `R3` e `C9`
-      e a via de `+5V` entre os pads do `F1`).
+      desvios que podem ser limpos à mão.
 - [ ] **Vias térmicas no U3**, se a bancada mostrar aquecimento (hoje só cobre no Top).
 - [ ] **ERC e DRC no KiCad** com a GUI, **3D Viewer** e o plugin
       `kicad-jlcpcb-tools` para Gerber/BOM/CPL e correção de rotação.
