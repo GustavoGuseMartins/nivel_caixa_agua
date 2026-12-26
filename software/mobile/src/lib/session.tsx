@@ -93,7 +93,7 @@ export function errorMessage(err: unknown): string {
     EMAIL_IN_USE: 'Já existe uma conta com este e-mail.',
     INVALID_EMAIL: 'E-mail inválido.',
     WEAK_PASSWORD: 'A senha precisa ter ao menos 8 caracteres.',
-    CONFIG_VERSION_CONFLICT: 'A configuração foi alterada em outro aparelho. Os dados foram recarregados; revise e salve de novo.',
+    CONFIG_VERSION_CONFLICT: 'Outro celular alterou a configuração enquanto você editava. Juntamos as duas mudanças; revise e salve de novo.',
     DEVICE_OFFLINE: 'O monitor está sem conexão agora.',
     DEVICE_NOT_FOUND: 'Monitor não encontrado.',
     RATE_LIMITED: 'Muitas tentativas. Aguarde um minuto.',

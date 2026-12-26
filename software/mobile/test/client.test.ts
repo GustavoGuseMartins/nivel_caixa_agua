@@ -60,6 +60,26 @@ describe('ApiClient', () => {
     expect(await store.get()).toBeNull();
   });
 
+  it.each([
+    ['sem rede', () => Promise.reject(new TypeError('Network request failed'))],
+    ['servidor fora do ar', () => Promise.resolve({ status: 503 })],
+    ['limite de requisições', () => Promise.resolve({ status: 429 })],
+  ])('renovação que falha por %s mantém a sessão', async (_nome, refresh) => {
+    const store = new MemoryTokenStore(tokens(1));
+    const lost = jest.fn();
+    let up = false;
+    const f = fakeFetch((url, init) => {
+      if (url.endsWith('/refresh')) return up ? { status: 200, body: tokens(2) } : refresh();
+      return auth(init) === 'Bearer a2' ? { status: 200, body: [] } : { status: 401 };
+    });
+    const api = new ApiClient('https://api.test', store, { fetch: f.fn, onSessionLost: lost });
+    await expect(api.listDevices()).rejects.toBeInstanceOf(Error);
+    expect(lost).not.toHaveBeenCalled();
+    expect(await store.get()).toEqual(tokens(1));
+    up = true;
+    await expect(api.listDevices()).resolves.toEqual([]);
+  });
+
   it('erros da API viram ApiError com código e detalhes', async () => {
     const f = fakeFetch(() => ({
       status: 422,

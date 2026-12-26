@@ -5,7 +5,8 @@
  *  - nvs  / "app"   : config do dispositivo, modo de boot, contador de boots
  *  - nvs  / "creds" : credenciais da nuvem (device_secret, URIs)
  *  - nvs  / (Wi-Fi) : credenciais Wi-Fi, gerenciadas pelo próprio esp_wifi
- *  - fctry/ "fctry" : dados de fábrica (PoP do BLE). Sobrevive ao reset de fábrica.
+ *  - nvs  / "prov"  : cache do SRP e cópia da rede Wi-Fi anterior durante o pareamento
+ *  - fctry/ "fctry" : dados de fábrica (PoP do BLE e claim_key). Sobrevive ao reset de fábrica.
  */
 #ifndef STORAGE_H
 #define STORAGE_H
@@ -49,15 +50,26 @@ bool        storage_has_creds(void);
 boot_mode_t storage_get_boot_mode(void);
 esp_err_t   storage_set_boot_mode(boot_mode_t mode);
 
+#define STORAGE_CLAIM_KEY_LEN 32
+
 /**
- * PoP (senha do BLE) da partição de fábrica. Se não existir (placa de
- * desenvolvimento), gera um aleatório de 8 caracteres, grava e avisa no log.
+ * Garante que a partição de fábrica tem o PoP e a claim_key. Numa placa de
+ * desenvolvimento sem eles, gera, grava e mostra no console. Chamar antes de
+ * ligar o Wi-Fi: usa a fonte de entropia do bootloader, que disputa o rádio.
  */
+esp_err_t   storage_ensure_factory(const char *device_id);
+
+/** PoP (senha do BLE) da partição de fábrica. */
 esp_err_t   storage_get_pop(char *buf, size_t len);
 
-/** Blob genérico no namespace "prov" (cache do salt/verifier do SRP). */
+/** Chave que prova ao servidor que o aparelho é este (nunca sai por BLE/HTTP). */
+esp_err_t   storage_get_claim_key(uint8_t key[STORAGE_CLAIM_KEY_LEN]);
+
+/** Blob genérico no namespace "prov". */
 esp_err_t   storage_prov_get_blob(const char *key, void *buf, size_t *len);
 esp_err_t   storage_prov_set_blob(const char *key, const void *buf, size_t len);
+/** Apaga a chave; ESP_OK também se ela não existia. */
+esp_err_t   storage_prov_erase(const char *key);
 
 /** Apaga config, credenciais da nuvem e modo de boot (não toca no Wi-Fi nem em "fctry"). */
 esp_err_t   storage_factory_reset(void);

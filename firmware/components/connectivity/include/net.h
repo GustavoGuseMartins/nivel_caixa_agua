@@ -38,7 +38,20 @@ bool      net_time_valid(void);
 /** "esp32c3_" + MAC da estação (12 hex). */
 void      net_device_id(char *buf, size_t len);
 
-/** Esquece as credenciais Wi-Fi (reset de fábrica). */
+/**
+ * O pareamento grava a rede nova por cima da anterior antes de saber se ela
+ * funciona. Estas funções guardam a anterior numa cópia na NVS, que sobrevive a
+ * uma queda de energia no meio da troca:
+ *  - net_wifi_backup(): ao abrir o pareamento;
+ *  - net_wifi_backup_discard(): a rede nova funcionou;
+ *  - net_wifi_restore_backup(): no boot, antes de net_start(). Se ainda há
+ *    cópia, a troca não terminou e a rede anterior volta.
+ */
+esp_err_t net_wifi_backup(void);
+esp_err_t net_wifi_backup_discard(void);
+esp_err_t net_wifi_restore_backup(void);
+
+/** Esquece as credenciais Wi-Fi e a cópia (reset de fábrica). */
 esp_err_t net_forget_wifi(void);
 
 #ifdef __cplusplus

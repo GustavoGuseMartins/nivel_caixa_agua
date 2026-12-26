@@ -21,9 +21,11 @@ class FakeDevice implements ProvDevice {
   calib: unknown = null;
   wifiResult: 'ok' | 'auth' | 'notfound' = 'ok';
   claimed = false;
+  wifiConnected = false;
   /** Modo de recuperação: sem calib nem claim (firmware/components/provisioning). */
   recovery = false;
   provisioned: Array<[string, string]> = [];
+  resets = 0;
   /** Sequência de estados devolvida pelo status após o Wi-Fi. */
   script: Array<[ProvState, string | null]> = [['WIFI_OK', null], ['CLOUD_BOUND', null]];
   live: object = { ok: true, sensor_status: 'OK', distance_mm: 412.6, stddev_mm: 1.8, age_ms: 830 };
@@ -32,7 +34,7 @@ class FakeDevice implements ProvDevice {
     if (this.recovery && (endpoint === 'calib' || endpoint === 'claim')) throw new Error('endpoint inexistente');
     switch (endpoint) {
       case 'dev-info':
-        return { device_id: 'esp32c3_a0b1c2d3e4f5', fw_version: '0.1.0', wifi_state: 'DISCONNECTED', claimed: this.claimed };
+        return { device_id: 'esp32c3_a0b1c2d3e4f5', fw_version: '0.1.0', wifi_state: this.wifiConnected ? 'CONNECTED' : 'DISCONNECTED', claimed: this.claimed };
       case 'calib':
         if (body.op === 'measure') return this.live;
         if ((body.d_empty_mm as number) <= (body.d_full_mm as number)) return { ok: false, error: 'INVALID_CALIBRATION' };
@@ -40,6 +42,13 @@ class FakeDevice implements ProvDevice {
         return { ok: true };
       case 'claim':
         this.claims.push(body as Record<string, string>);
+        // O pedido novo apaga o erro do anterior (prov_fsm_claim_received).
+        if (this.wifiConnected) this.state = 'WIFI_OK';
+        return { ok: true };
+      case 'wifi-reset':
+        this.resets++;
+        this.wifiConnected = false;
+        this.state = 'IDLE';
         return { ok: true };
       case 'status': {
         if (this.state !== 'IDLE' && this.script.length) {
@@ -56,6 +65,7 @@ class FakeDevice implements ProvDevice {
     return [];
   }
   async provision(ssid: string, password: string) {
+    if (this.wifiConnected) throw new Error('credentials already received'); // como o ESP-IDF
     this.provisioned.push([ssid, password]);
     this.state = 'CONNECTING_WIFI';
     if (this.wifiResult === 'auth') {
@@ -68,6 +78,7 @@ class FakeDevice implements ProvDevice {
       this.script = [];
       throw new Error('Wi-Fi failed');
     }
+    this.wifiConnected = this.wifiResult === 'ok';
   }
   disconnect() {}
 }
@@ -178,6 +189,67 @@ describe('bindDevice', () => {
     await expect(
       bindDevice({ dev: d2, api: api(), ssid: 'Casa', password: 'x', sleep: async (ms) => void (t += ms), now: () => t, timeoutMs: 5000 }),
     ).rejects.toMatchObject({ code: 'TIMEOUT' });
+  });
+});
+
+describe('novas tentativas de vínculo', () => {
+  const run = (dev: FakeDevice, ssid: string, extra: Partial<Parameters<typeof bindDevice>[0]> = {}) =>
+    bindDevice({ dev, api: api(), ssid, password: 'senha123', sleep: noSleep, ...extra });
+
+  it('sem internet: repetir na mesma rede não reenvia o Wi-Fi', async () => {
+    const d = new FakeDevice();
+    d.script = [['ERROR', 'NO_INTERNET']];
+    await expect(run(d, 'Casa')).rejects.toMatchObject({ code: 'NO_INTERNET' });
+    d.script = [['CLOUD_BOUND', null]];
+    await run(d, 'Casa');
+    expect(d.provisioned).toHaveLength(1);
+    expect(d.claims).toHaveLength(2);
+    expect(d.resets).toBe(0);
+  });
+
+  it('sem internet: outra rede esquece a primeira antes de enviar', async () => {
+    const d = new FakeDevice();
+    d.script = [['ERROR', 'NO_INTERNET']];
+    await expect(run(d, 'Casa')).rejects.toMatchObject({ code: 'NO_INTERNET' });
+    d.script = [['CLOUD_BOUND', null]];
+    await run(d, 'Vizinho');
+    expect(d.resets).toBe(1);
+    expect(d.provisioned.map(([s]) => s)).toEqual(['Casa', 'Vizinho']);
+  });
+
+  it.each(['ALREADY_CLAIMED', 'DEVICE_NOT_VERIFIED'])('%s não é repetido e tem mensagem própria', async (detail) => {
+    const d = new FakeDevice();
+    d.script = [['ERROR', detail]];
+    const isBoundOnServer = jest.fn(async () => true);
+    await expect(run(d, 'Casa', { isBoundOnServer })).rejects.toMatchObject({ code: detail });
+    expect(d.claims).toHaveLength(1);
+    expect(isBoundOnServer).not.toHaveBeenCalled();
+  });
+
+  it('uma falha isolada do status não derruba o vínculo', async () => {
+    const d = new FakeDevice();
+    const real = d.request.bind(d);
+    let n = 0;
+    d.request = async (e, b) => {
+      if (e === 'status' && n++ === 0) throw new Error('GATT 133');
+      return real(e, b);
+    };
+    await run(d, 'Casa');
+    expect(d.state).toBe('CLOUD_BOUND');
+  });
+
+  it('BLE cai no fim: pergunta ao servidor antes de dizer que falhou', async () => {
+    const make = () => {
+      const d = new FakeDevice();
+      const real = d.request.bind(d);
+      d.request = async (e, b) => {
+        if (e === 'status') throw Object.assign(new Error('caiu'), { code: 'E_DEVICE_DISCONNECTED' });
+        return real(e, b);
+      };
+      return d;
+    };
+    await run(make(), 'Casa', { isBoundOnServer: async () => true });
+    await expect(run(make(), 'Casa', { isBoundOnServer: async () => false })).rejects.toMatchObject({ code: 'E_DEVICE_DISCONNECTED' });
   });
 });
 

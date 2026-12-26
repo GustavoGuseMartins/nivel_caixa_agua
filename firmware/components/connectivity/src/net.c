@@ -15,6 +15,8 @@
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
+#include "nvs.h"
+#include "storage.h"
 
 static const char *TAG = "net";
 
@@ -165,7 +167,43 @@ void net_device_id(char *buf, size_t len)
     snprintf(buf, len, "esp32c3_%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 }
 
+#define KEY_WIFI_BACKUP "wifi_bak"
+
+esp_err_t net_wifi_backup(void)
+{
+    wifi_config_t wc;
+    esp_err_t err = esp_wifi_get_config(WIFI_IF_STA, &wc);
+    if (err != ESP_OK || wc.sta.ssid[0] == '\0') {
+        return err;
+    }
+    return storage_prov_set_blob(KEY_WIFI_BACKUP, &wc.sta, sizeof(wc.sta));
+}
+
+esp_err_t net_wifi_backup_discard(void)
+{
+    return storage_prov_erase(KEY_WIFI_BACKUP);
+}
+
+esp_err_t net_wifi_restore_backup(void)
+{
+    wifi_config_t old = {0};
+    size_t len = sizeof(old.sta);
+    esp_err_t err = storage_prov_get_blob(KEY_WIFI_BACKUP, &old.sta, &len);
+    if (err == ESP_ERR_NVS_NOT_FOUND) {
+        return ESP_OK;
+    }
+    if (err == ESP_OK && len == sizeof(old.sta)) {
+        ESP_LOGW(TAG, "troca de Wi-Fi nao concluida: voltando para '%.32s'", (const char *)old.sta.ssid);
+        err = esp_wifi_set_config(WIFI_IF_STA, &old);
+        if (err != ESP_OK) {
+            return err; /* a cópia fica para o próximo boot */
+        }
+    }
+    return net_wifi_backup_discard();
+}
+
 esp_err_t net_forget_wifi(void)
 {
+    net_wifi_backup_discard();
     return esp_wifi_restore();
 }
