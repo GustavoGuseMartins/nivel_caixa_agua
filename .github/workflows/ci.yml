@@ -8,7 +8,7 @@ jobs:
   firmware-host-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build
         run: cmake -S firmware/test/host -B build/host-tests && cmake --build build/host-tests -j
       - name: Test
@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.7
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: idf.py build
         shell: bash
         run: |
@@ -46,7 +46,7 @@ jobs:
   contracts:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -70,14 +70,23 @@ jobs:
       run:
         working-directory: software/backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: software/backend/package-lock.json
       - name: Mosquitto (teste ponta a ponta com dynamic security)
-        run: sudo apt-get update && sudo apt-get install -y mosquitto && sudo systemctl stop mosquitto || true
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mosquitto
+          sudo systemctl stop mosquitto
+          # No Ubuntu 26.04 o AppArmor só deixa o Mosquitto ler /etc/mosquitto;
+          # o teste gera a configuração em /tmp/nivel-mosq-*.
+          if [ -f /etc/apparmor.d/mosquitto ]; then
+            echo 'file /tmp/nivel-mosq-*/{,**} rwk,' | sudo tee /etc/apparmor.d/local/mosquitto
+            sudo apparmor_parser -r /etc/apparmor.d/mosquitto
+          fi
       - run: npm ci
       - name: Tipos gerados dos contratos estão atualizados
         run: npm run gen:types && git diff --exit-code src/generated ../mobile/src/contracts
@@ -91,7 +100,7 @@ jobs:
       run:
         working-directory: software/mobile
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
