@@ -80,12 +80,34 @@ static void test_slow_drop_outside_window_ignored(void)
     CHECK(flags == SP_EVT_NONE);
 }
 
+static void test_rapid_drop_covers_window_at_any_rate(void)
+{
+    /* Queda de 12 % ao longo de 27 min, medindo a cada 15, 30, 60 e 300 s:
+     * 32 leituras a cada 15 s cobririam só 8 min. */
+    const uint32_t steps[] = {15, 30, 60, 300};
+    for (int k = 0; k < 4; k++) {
+        sp_event_config_t c;
+        sp_event_config_default(&c);
+        c.low_threshold_pct = 0.0f;
+        c.drop_threshold_pct = 10.0f;
+        c.drop_window_s = 1800;
+        sp_event_state_t s;
+        sp_event_init(&s);
+        uint32_t flags = 0;
+        for (uint32_t t = 0; t <= 1620; t += steps[k]) {
+            flags |= sp_event_update(&s, &c, t, 90.0f - 12.0f * (float)t / 1620.0f);
+        }
+        CHECK(flags == SP_EVT_RAPID_DROP);
+    }
+}
+
 int main(void)
 {
     RUN_TEST(test_low_level_fires_once_with_hysteresis);
     RUN_TEST(test_low_level_already_low_at_boot);
     RUN_TEST(test_rapid_drop_disabled_by_default);
     RUN_TEST(test_rapid_drop_within_window);
+    RUN_TEST(test_rapid_drop_covers_window_at_any_rate);
     RUN_TEST(test_slow_drop_outside_window_ignored);
     TEST_REPORT();
 }

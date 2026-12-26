@@ -37,6 +37,36 @@ static void test_spurious_spikes_rejected(void)
     CHECK(r.stddev_mm < 2.0f);
 }
 
+static void test_split_burst_is_not_averaged(void)
+{
+    sp_burst_config_t c = cfg();
+    /* Água a 600 mm e 7 de 15 ecos a 1400 mm: antes saía 957 mm como OK. */
+    uint16_t s[15];
+    for (int i = 0; i < 15; i++) {
+        s[i] = (i % 2) ? 1400 : 600;
+    }
+    sp_burst_result_t r = sp_burst_process(&c, s, 15, 0);
+    CHECK(r.status == SP_SENSOR_OUT_OF_RANGE);
+    CHECK(r.no_consensus);
+    CHECK(r.distance_mm == 0.0f);
+    CHECK(r.in_range == 15);
+
+    /* 11 de 21 passa do mínimo de amostras, mas não é consenso. */
+    uint16_t l[21];
+    for (int i = 0; i < 21; i++) {
+        l[i] = (i % 2) ? 1400 : 600;
+    }
+    CHECK(sp_burst_process(&c, l, 21, 0).status == SP_SENSOR_OUT_OF_RANGE);
+
+    /* 10 de 15 concordam: vale o eco da maioria. */
+    for (int i = 0; i < 15; i++) {
+        s[i] = (i % 3 == 0) ? 1400 : 600;
+    }
+    r = sp_burst_process(&c, s, 15, 0);
+    CHECK(r.status == SP_SENSOR_OK && !r.no_consensus);
+    CHECK_NEAR(r.distance_mm, 600.0, 0.01);
+}
+
 static void test_no_samples_is_timeout(void)
 {
     sp_burst_config_t c = cfg();
@@ -144,6 +174,7 @@ int main(void)
 {
     RUN_TEST(test_clean_burst);
     RUN_TEST(test_spurious_spikes_rejected);
+    RUN_TEST(test_split_burst_is_not_averaged);
     RUN_TEST(test_no_samples_is_timeout);
     RUN_TEST(test_few_samples_is_timeout);
     RUN_TEST(test_checksum_errors_dominate);

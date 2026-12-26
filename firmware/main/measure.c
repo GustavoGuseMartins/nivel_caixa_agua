@@ -1,5 +1,6 @@
 #include "measure.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "board.h"
@@ -12,6 +13,9 @@
 #include "sp_temporal.h"
 
 static const char *TAG = "measure";
+
+/* Intervalos de medição sem leitura aceita até o filtro recomeçar do zero. */
+#define FILTER_MAX_GAP_CYCLES 3
 
 static a02yyuw_handle_t s_sensor;
 static SemaphoreHandle_t s_lock;     /* protege config, filtros e última medição */
@@ -41,8 +45,9 @@ esp_err_t measure_init(void)
         return err;
     }
     sp_burst_config_default(&s_burst_cfg);
-    /* q = 0,5 mm²/s; reinício por salto: 2 leituras a mais de 60 mm. */
-    sp_kalman1d_init(&s_kf, 0.5f, 4.0f, 60.0f, 2);
+    /* q = 0,5 mm²/s; reinício por salto: 2 leituras concordantes a mais de
+     * 60 mm. O intervalo máximo vem da config (measure_apply_config). */
+    sp_kalman1d_init(&s_kf, 0.5f, 4.0f, 60.0f, 2, 0.0f);
     sp_event_config_default(&s_event_cfg);
     sp_event_init(&s_event_state);
 
@@ -57,12 +62,27 @@ void measure_apply_config(const dev_config_t *cfg)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_cal = cfg->cal;
     s_geom = cfg->geom;
+    s_kf.max_gap_s = (float)(cfg->measure_interval_s * FILTER_MAX_GAP_CYCLES);
     s_event_cfg.low_threshold_pct = cfg->low_level_threshold_pct;
     s_event_cfg.hysteresis_pct = cfg->hysteresis_pct;
     s_event_cfg.drop_threshold_pct = cfg->rapid_drop_threshold_pct;
     s_event_cfg.drop_window_s = cfg->rapid_drop_window_s;
     xSemaphoreGive(s_lock);
 }
+
+#if CONFIG_NIVEL_BENCH_MODE
+/* Valores brutos da rajada, na ordem de chegada (roteiro de bancada do README). */
+static void log_raw_samples(const uint16_t *samples, size_t n)
+{
+    char line[SP_BURST_MAX_SAMPLES * 6 + 1]; /* até 5 dígitos + espaço */
+    size_t pos = 0;
+    line[0] = '\0';
+    for (size_t i = 0; i < n && pos < sizeof(line); i++) {
+        pos += (size_t)snprintf(line + pos, sizeof(line) - pos, " %u", samples[i]);
+    }
+    ESP_LOGI(TAG, "bruto (mm):%s", n > 0 ? line : " nenhum frame valido");
+}
+#endif
 
 void measure_run(measurement_t *out)
 {
@@ -78,7 +98,14 @@ void measure_run(measurement_t *out)
 
     xSemaphoreTake(s_lock, portMAX_DELAY);
     m.burst = sp_burst_process(&s_burst_cfg, samples, m.link.frames_ok, m.link.checksum_errors);
-    if (m.burst.status == SP_SENSOR_OK) {
+    m.status = m.burst.status;
+    /* Eco além do fundo não entra no filtro: contaminaria as próximas leituras. */
+    float burst_pct;
+    if (m.status == SP_SENSOR_OK && sp_level_pct(&s_cal, m.burst.distance_mm, &burst_pct) != SP_OK) {
+        m.status = SP_SENSOR_OUT_OF_RANGE;
+        m.filtered_mm = m.burst.distance_mm; /* o pareamento ainda mostra a distância */
+    }
+    if (m.status == SP_SENSOR_OK) {
         float dt = s_last_filter_us ? (float)(m.t_us - s_last_filter_us) / 1e6f : 0.0f;
         float r = m.burst.used ? (m.burst.stddev_mm * m.burst.stddev_mm) / (float)m.burst.used : 0.0f;
         m.filtered_mm = sp_kalman1d_update(&s_kf, m.burst.distance_mm, r, dt);
@@ -91,19 +118,26 @@ void measure_run(measurement_t *out)
         if (m.level_valid) {
             m.events = sp_event_update(&s_event_state, &s_event_cfg, (uint32_t)(m.t_us / 1000000),
                                        m.level_pct);
+        } else {
+            /* Estimativa antiga fora de uma calibração recém-alterada. */
+            m.status = SP_SENSOR_OUT_OF_RANGE;
         }
     }
     s_last = m;
     s_has_last = true;
     xSemaphoreGive(s_lock);
 
-    if (m.burst.status == SP_SENSOR_OK) {
+#if CONFIG_NIVEL_BENCH_MODE
+    log_raw_samples(samples, m.link.frames_ok);
+#endif
+    if (m.status == SP_SENSOR_OK) {
         ESP_LOGI(TAG, "dist=%.1f filt=%.1f mm sd=%.1f used=%u/%u nivel=%.1f%% ev=0x%lx",
                  (double)m.burst.distance_mm, (double)m.filtered_mm, (double)m.burst.stddev_mm,
                  m.burst.used, m.link.frames_ok, (double)m.level_pct, (unsigned long)m.events);
     } else {
-        ESP_LOGW(TAG, "sensor_status=%s frames=%u ck_err=%u bytes=%lu",
-                 sp_sensor_status_str(m.burst.status), m.link.frames_ok, m.link.checksum_errors,
+        ESP_LOGW(TAG, "sensor_status=%s%s mediana=%.1f mm frames=%u ck_err=%u bytes=%lu",
+                 sp_sensor_status_str(m.status), m.burst.no_consensus ? " (ecos divididos)" : "",
+                 (double)m.burst.median_mm, m.link.frames_ok, m.link.checksum_errors,
                  (unsigned long)m.link.bytes_received);
     }
     if (out) {

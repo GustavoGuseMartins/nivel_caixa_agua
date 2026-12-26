@@ -10,6 +10,20 @@ export type Geometry = NonNullable<DeviceConfig['geometry']>;
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 
+/** Altura útil mínima (d_empty - d_full), igual a SP_CAL_MIN_SPAN_MM. */
+export const MIN_SPAN_MM = 100;
+const EMPTY_MARGIN_MIN_MM = 50;
+const EMPTY_MARGIN_PCT = 5;
+
+/**
+ * Distância além do fundo + margem: eco falso ou calibração errada, nunca
+ * "caixa vazia". Mesma regra de sp_max_distance_mm() no firmware.
+ */
+export function isBeyondEmpty(cal: Calibration, distanceMm: number): boolean {
+  const margin = Math.max(EMPTY_MARGIN_MIN_MM, (cal.d_empty_mm * EMPTY_MARGIN_PCT) / 100);
+  return distanceMm > cal.d_empty_mm + margin;
+}
+
 export function levelPct(cal: Calibration, distanceMm: number): number {
   const span = cal.d_empty_mm - cal.d_full_mm;
   if (!(span > 0)) {

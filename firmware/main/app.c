@@ -197,7 +197,7 @@ static void measurement_cycle(void)
 {
     measurement_t m;
     measure_run(&m);
-    s_app.last_status = m.burst.status;
+    s_app.last_status = m.status;
 
     uint32_t now = uptime_s();
     report_cfg_t rc = {
@@ -206,7 +206,7 @@ static void measurement_cycle(void)
         .min_gap_s = REPORT_MIN_GAP_S,
         .deadband_pct = s_app.cfg.report_deadband_pct,
     };
-    report_reason_t reason = report_decide(&rc, &s_app.report, now, m.burst.status, m.level_pct, m.events);
+    report_reason_t reason = report_decide(&rc, &s_app.report, now, m.status, m.level_pct, m.events);
     if (reason == REPORT_NONE && s_app.force_report) {
         reason = REPORT_PERIODIC;
     }
@@ -221,8 +221,7 @@ static void measurement_cycle(void)
     t.timestamp = net_time_valid() ? (int64_t)time(NULL) : 0;
     t.distance_mm = m.filtered_mm;
     t.level_pct = m.level_pct;
-    t.sensor_status = (m.burst.status == SP_SENSOR_OK && !m.level_valid) ? SP_SENSOR_OUT_OF_RANGE
-                                                                          : m.burst.status;
+    t.sensor_status = m.status;
     t.rssi = net_rssi();
     strlcpy(t.fw_version, s_app.fw_version, sizeof(t.fw_version));
     t.event = reason == REPORT_FIRST      ? TELEM_EVT_BOOT
@@ -241,7 +240,7 @@ static void measurement_cycle(void)
 
     ESP_LOGI(TAG, "envio (%s) seq=%" PRIu32 " buffer=%u", telem_event_str(t.event), t.seq, s_app.buf_count);
     send_or_buffer(&t);
-    report_mark_sent(&s_app.report, now, m.burst.status, m.level_pct);
+    report_mark_sent(&s_app.report, now, m.status, m.level_pct);
 }
 
 /* ------------------------------ config / cmd ---------------------------- */

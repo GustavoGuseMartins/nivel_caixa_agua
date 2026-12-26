@@ -21,14 +21,33 @@ static void test_level_midpoints(void)
 static void test_level_clamp(void)
 {
     float pct;
-    CHECK(sp_level_pct(&CAL, 1500.0f, &pct) == SP_OK); /* abaixo do vazio */
+    CHECK(sp_level_pct(&CAL, 1050.0f, &pct) == SP_OK); /* abaixo do vazio, na margem */
     CHECK_NEAR(pct, 0.0, 1e-4);
     CHECK(sp_level_pct(&CAL, 100.0f, &pct) == SP_OK);  /* acima do cheio */
     CHECK_NEAR(pct, 100.0, 1e-4);
 }
 
+static void test_echo_beyond_empty_has_no_level(void)
+{
+    float pct = -1.0f, l = -1.0f;
+    CHECK(sp_level_pct(&CAL, 1051.0f, &pct) == SP_ERR_BEYOND_EMPTY);
+    CHECK(sp_level_pct(&CAL, 1400.0f, &pct) == SP_ERR_BEYOND_EMPTY);
+    CHECK(pct == -1.0f);
+    sp_geometry_t g = {.type = SP_GEOM_CYLINDER, .a_mm = 1000};
+    CHECK(sp_volume_liters(&CAL, &g, 1400.0f, &l) == SP_ERR_BEYOND_EMPTY);
+    CHECK(l == -1.0f);
+    /* Caixa funda: 5 % passa do piso de 50 mm. */
+    sp_calibration_t deep = {.d_empty_mm = 3000, .d_full_mm = 300};
+    CHECK_NEAR(sp_max_distance_mm(&deep), 3150.0, 0.01);
+    CHECK_NEAR(sp_max_distance_mm(&CAL), 1050.0, 0.01);
+}
+
 static void test_calibration_validation(void)
 {
+    sp_calibration_t short_span = {.d_empty_mm = 299, .d_full_mm = 200};
+    sp_calibration_t span_ok = {.d_empty_mm = 300, .d_full_mm = 200};
+    CHECK(sp_calibration_validate(&short_span) == SP_ERR_INVALID_CALIBRATION);
+    CHECK(sp_calibration_validate(&span_ok) == SP_OK);
     sp_calibration_t inverted = {.d_empty_mm = 200, .d_full_mm = 1000};
     sp_calibration_t equal = {.d_empty_mm = 500, .d_full_mm = 500};
     sp_calibration_t too_close = {.d_empty_mm = 1000, .d_full_mm = 49};
@@ -56,7 +75,7 @@ static void test_volume_cylinder(void)
     CHECK_NEAR(l, 628.32, 0.5);
     CHECK(sp_volume_liters(&CAL, &g, 600.0f, &l) == SP_OK);
     CHECK_NEAR(l, 314.16, 0.5);
-    CHECK(sp_volume_liters(&CAL, &g, 1200.0f, &l) == SP_OK);
+    CHECK(sp_volume_liters(&CAL, &g, 1040.0f, &l) == SP_OK);
     CHECK_NEAR(l, 0.0, 1e-3);
 }
 
@@ -103,6 +122,7 @@ int main(void)
 {
     RUN_TEST(test_level_midpoints);
     RUN_TEST(test_level_clamp);
+    RUN_TEST(test_echo_beyond_empty_has_no_level);
     RUN_TEST(test_calibration_validation);
     RUN_TEST(test_volume_cylinder);
     RUN_TEST(test_volume_rectangular);

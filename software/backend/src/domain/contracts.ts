@@ -11,6 +11,7 @@ import formatsModule from 'ajv-formats';
 
 import type { DeviceConfig } from '../generated/device_config.js';
 import type { Telemetry } from '../generated/telemetry.js';
+import { MIN_SPAN_MM } from './level.js';
 
 export type { DeviceConfig, Telemetry };
 
@@ -47,15 +48,21 @@ export function validateTelemetry(input: unknown): ValidationResult<Telemetry> {
   return { ok: false, errors: fmt(telemetryValidator.errors) };
 }
 
-/** Schema + regras que o JSON Schema não expressa (d_empty > d_full). */
+/** Teto de limite + histerese: acima disso o alerta quase nunca rearma. Igual ao firmware. */
+const MAX_REARM_PCT = 95;
+
+/** Schema + regras que o JSON Schema não expressa (altura útil, limite + histerese...). */
 export function validateDeviceConfig(input: unknown): ValidationResult<DeviceConfig> {
   if (!configValidator(input)) {
     return { ok: false, errors: fmt(configValidator.errors) };
   }
   const c = input;
   const errors: string[] = [];
-  if (!(c.calibration.d_empty_mm > c.calibration.d_full_mm)) {
-    errors.push('/calibration d_empty_mm deve ser maior que d_full_mm');
+  if (c.calibration.d_empty_mm - c.calibration.d_full_mm < MIN_SPAN_MM) {
+    errors.push(`/calibration d_empty_mm deve ser pelo menos ${MIN_SPAN_MM} mm maior que d_full_mm`);
+  }
+  if (c.low_level_threshold_pct + c.hysteresis_pct > MAX_REARM_PCT) {
+    errors.push(`/low_level_threshold_pct somado a hysteresis_pct deve ser no máximo ${MAX_REARM_PCT}`);
   }
   if (c.measure_interval_s > c.report_interval_s) {
     errors.push('/measure_interval_s não pode ser maior que report_interval_s');

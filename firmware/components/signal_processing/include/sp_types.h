@@ -36,6 +36,7 @@ typedef enum {
     SP_ERR_INVALID_ARG,
     SP_ERR_INVALID_CALIBRATION,
     SP_ERR_INVALID_GEOMETRY,
+    SP_ERR_BEYOND_EMPTY, /**< Distância além do fundo + margem: eco falso. */
 } sp_err_t;
 
 #ifdef __cplusplus

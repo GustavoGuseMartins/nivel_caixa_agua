@@ -256,6 +256,19 @@ describe.skipIf(!hasDb)('API + ingestão (Postgres real)', () => {
     });
   });
 
+  describe('eco além do fundo da caixa', () => {
+    it('vira OUT_OF_RANGE sem nível e nunca alerta de nível baixo', async () => {
+      const { access_token } = await register();
+      await claim(access_token);
+      await ingest({ seq: 1, timestamp: 1773154800, distance_mm: 600 });
+      // Calibração padrão: vazio em 1000 mm. O aparelho mandou "0 %, OK".
+      const r = await ingest({ seq: 2, timestamp: 1773155400, distance_mm: 1400, level_pct: 0 });
+      expect(r).toMatchObject({ status: 'stored', alerts: [] });
+      const dev = json(await t.app.inject({ method: 'GET', url: `/v1/devices/${DEVICE}`, headers: auth(access_token) }));
+      expect(dev).toMatchObject({ level_pct: null, sensor_status: 'OUT_OF_RANGE' });
+    });
+  });
+
   describe('configuração e comandos', () => {
     it('PUT com concorrência otimista, validação e ack', async () => {
       const { access_token } = await register();

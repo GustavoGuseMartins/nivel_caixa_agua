@@ -24,6 +24,9 @@ export type Telemetry = {
    * RSSI do Wi-Fi em dBm.
    */
   rssi: number;
+  /**
+   * OUT_OF_RANGE: fora do alcance do sensor, além do fundo da caixa (d_empty_mm + margem) ou rajada dividida entre ecos diferentes.
+   */
   sensor_status: 'OK' | 'SENSOR_TIMEOUT' | 'CHECKSUM_ERROR' | 'OUT_OF_RANGE';
   fw_version: string;
   /**

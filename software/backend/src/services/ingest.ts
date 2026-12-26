@@ -17,7 +17,7 @@ import {
   type AlertEvent,
 } from '../domain/alerts.js';
 import { validateTelemetry, type DeviceConfig } from '../domain/contracts.js';
-import { levelPct, round1 } from '../domain/level.js';
+import { isBeyondEmpty, levelPct, round1 } from '../domain/level.js';
 import { withTx } from '../db/pool.js';
 import type { InboundKind } from '../broker/port.js';
 import {
@@ -112,10 +112,18 @@ export async function ingestTelemetry(
     const dev = d.rows[0];
     if (!dev) return { status: 'ignored', reason: 'NOT_CLAIMED' };
 
-    const ok = t.sensor_status === 'OK' && t.distance_mm !== null;
+    let sensorStatus = t.sensor_status;
+    let distance = t.distance_mm;
+    // O aparelho já filtra isto, mas a calibração do backend pode ser mais nova.
+    if (sensorStatus === 'OK' && distance !== null && dev.config && isBeyondEmpty(dev.config.calibration, distance)) {
+      extra.rejected_distance_mm = distance;
+      sensorStatus = 'OUT_OF_RANGE';
+      distance = null;
+    }
+    const ok = sensorStatus === 'OK' && distance !== null;
     let level: number | null = null;
     if (ok && dev.config) {
-      level = round1(levelPct(dev.config.calibration, t.distance_mm as number));
+      level = round1(levelPct(dev.config.calibration, distance as number));
     } else if (ok) {
       level = t.level_pct;
     }
@@ -128,11 +136,11 @@ export async function ingestTelemetry(
       [
         deviceId,
         new Date(ts),
-        t.distance_mm,
+        distance,
         level,
         t.level_pct,
         t.rssi,
-        t.sensor_status,
+        sensorStatus,
         t.fw_version,
         t.event ?? 'periodic',
         t.seq ?? null,
@@ -165,7 +173,7 @@ export async function ingestTelemetry(
       await c.query(
         `UPDATE devices SET last_reading_at = $2, last_level_pct = $3, last_distance_mm = $4,
            last_sensor_status = $5 WHERE device_id = $1`,
-        [deviceId, new Date(ts), level, t.distance_mm, t.sensor_status],
+        [deviceId, new Date(ts), level, distance, sensorStatus],
       );
     }
 
@@ -173,7 +181,7 @@ export async function ingestTelemetry(
     if (chronological && dev.config) {
       const out = evaluateReading(
         state,
-        { ts, sensorStatus: t.sensor_status, levelPct: level },
+        { ts, sensorStatus, levelPct: level },
         settingsFromConfig(dev.config),
       );
       state = out.state;

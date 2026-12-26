@@ -71,7 +71,8 @@ Gravar:
 { "op": "set", "d_empty_mm": 1000, "d_full_mm": 200 }
 ```
 Resposta: `{ "ok": true }` ou `{ "ok": false, "error": "INVALID_CALIBRATION" }`.
-O firmware valida `d_empty_mm > d_full_mm >= 50` e `d_empty_mm <= 4500`.
+O firmware valida `d_full_mm >= 50`, `d_empty_mm - d_full_mm >= 100` e
+`d_empty_mm <= 4500`.
 
 > A calibração gravada via BLE vale até o aparelho receber a config do
 > backend (tópico `config`, retido), que **prevalece**. Por isso o app deve

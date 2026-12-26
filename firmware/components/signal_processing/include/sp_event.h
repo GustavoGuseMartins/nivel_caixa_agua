@@ -4,7 +4,9 @@
  *  - Nível baixo: cruzou `low_threshold_pct` para baixo. Rearma só quando o
  *    nível volta acima de `low_threshold_pct + hysteresis_pct`.
  *  - Queda brusca: o nível caiu `drop_threshold_pct` ou mais em relação ao
- *    máximo observado nos últimos `drop_window_s` segundos.
+ *    máximo observado nos últimos `drop_window_s` segundos. O histórico guarda
+ *    o máximo de cada fatia da janela, então cobre a janela inteira com
+ *    qualquer intervalo de medição.
  *
  * A queda brusca vem DESATIVADA por padrão (drop_threshold_pct = 0) até a
  * validação em campo da deriva térmica do A02YYUW (ver docs/architecture.md).
@@ -45,6 +47,7 @@ typedef struct {
     bool     low_active;
     uint8_t  count;
     uint8_t  head;
+    uint32_t slot_start_s;            /**< Início da fatia mais recente. */
     uint32_t t_s[SP_EVENT_HISTORY];
     float    level[SP_EVENT_HISTORY];
 } sp_event_state_t;
