@@ -80,6 +80,46 @@ describe('LOW_LEVEL', () => {
     ]);
     expect(types).toEqual(['LOW_LEVEL']);
   });
+  it('alerta suprimido pelo cooldown sai quando o intervalo acaba', () => {
+    const t = sp('2026-03-10T10:00:00');
+    const { types, events } = run([
+      [t, 15],
+      [t + 10 * MIN, 90], // encheu
+      [t + 40 * MIN, 15], // baixo de novo, dentro da 1 h
+      [t + 60 * MIN, 12], // intervalo acabou e continua baixo: avisa
+      [t + 180 * MIN, 10], // já avisado neste episódio
+    ]);
+    expect(types).toEqual(['LOW_LEVEL', 'LOW_LEVEL']);
+    expect(events[1]!.levelPct).toBe(12);
+  });
+  it('pendente é descartado se a caixa encher antes do fim do intervalo', () => {
+    const t = sp('2026-03-10T10:00:00');
+    const { types } = run([
+      [t, 15],
+      [t + 10 * MIN, 90],
+      [t + 40 * MIN, 15],
+      [t + 50 * MIN, 90],
+      [t + 120 * MIN, 88],
+    ]);
+    expect(types).toEqual(['LOW_LEVEL']);
+  });
+  it('leituras velhas: falha de sensor e nível baixo esperam uma atual; queda noturna sai com a hora dela', () => {
+    const now = sp('2026-03-10T09:00:00');
+    let s = initialAlertState();
+    const feed = (ts: number, level: number | null) => {
+      const out = evaluateReading(s, { ts, levelPct: level, sensorStatus: level === null ? 'SENSOR_TIMEOUT' : 'OK' }, settings(), now);
+      s = out.state;
+      return out.events;
+    };
+    const at = sp('2026-03-10T02:40:00');
+    expect(feed(sp('2026-03-10T01:00:00'), 90)).toEqual([]);
+    expect(feed(sp('2026-03-10T02:00:00'), 80)).toEqual([]);
+    expect(feed(at, 78)).toMatchObject([{ type: 'ABNORMAL_DROP', at }]);
+    expect(feed(sp('2026-03-10T03:00:00'), 10)).toEqual([]);
+    for (let i = 0; i < 4; i++) expect(feed(sp('2026-03-10T04:00:00') + i * MIN, null)).toEqual([]);
+    expect(feed(now, null).map((e) => e.type)).toEqual(['SENSOR_FAILURE']);
+    expect(feed(now, 10).map((e) => e.type)).toEqual(['LOW_LEVEL']);
+  });
   it('falha de sensor nunca vira nível baixo', () => {
     const t = sp('2026-03-10T10:00:00');
     const { types } = run([
@@ -201,7 +241,7 @@ describe('offline', () => {
 
 describe('estado e textos', () => {
   it('normaliza estado parcial/legado', () => {
-    expect(normalizeAlertState({ low: { active: true } }).low).toEqual({ active: true, lastAlertAt: null });
+    expect(normalizeAlertState({ low: { active: true } }).low).toEqual({ active: true, pending: false, lastAlertAt: null });
     expect(normalizeAlertState(null)).toEqual(initialAlertState());
   });
   it('textos seguem a regra de UX (sem prometer vazamento)', () => {

@@ -94,8 +94,10 @@ Durante o pareamento o firmware mede continuamente (~a cada 3 s) e devolve a
 { "claim_token": "<emitido por POST /v1/devices/claim-tokens>", "api_base": "https://api.example.com" }
 ```
 Resposta: `{ "ok": true }`. O firmware guarda o token em RAM e, após
-conectar ao Wi-Fi, chama `POST /v1/device-api/claim`. O token **não** é
-gravado em NVS (é de uso único e expira em 15 min). `api_base` é opcional
+conectar ao Wi-Fi, chama `POST /v1/device-api/claim` com a **prova de
+posse** calculada com a chave de fábrica (ver `contracts/openapi.yaml`). A
+chave e a prova nunca passam pelo BLE. O token **não** é gravado em NVS (vale
+para um só aparelho e expira em 15 min). `api_base` é opcional
 (padrão no menuconfig) e precisa começar com `https://`.
 
 Se o claim falhar (`ERROR` com `CLAIM_REJECTED` ou `NO_INTERNET`), o app
@@ -115,7 +117,15 @@ sessão: o firmware tenta outra vez.
 | `WIFI_AUTH_FAIL` | Senha incorreta |
 | `WIFI_NOT_FOUND` | SSID não encontrado (adicionado à spec) |
 | `CLOUD_BOUND` | Claim aceito e credenciais gravadas (ou aparelho já vinculado, no re-pareamento só de Wi-Fi) |
-| `ERROR` | `detail` traz o código (ex.: `CLAIM_REJECTED`, `CLAIM_EXPIRED`, `NO_INTERNET`) |
+| `ERROR` | `detail` traz o código (tabela abaixo) |
+
+| `detail` | Causa | Tentar de novo com token novo? |
+|---|---|---|
+| `CLAIM_REJECTED` | HTTP 400 ou 401 | Sim |
+| `CLAIM_EXPIRED` | HTTP 410 | Sim |
+| `DEVICE_NOT_VERIFIED` | HTTP 403: prova errada ou aparelho não registrado | Não |
+| `ALREADY_CLAIMED` | HTTP 409: vinculado a outra conta, que precisa desvincular | Não |
+| `NO_INTERNET` | Sem rede ou servidor indisponível (5xx) | Sim |
 
 > Divergência da spec: o status é **consultado** pelo app, não notificado,
 > porque o `protocomm` é requisição/resposta.

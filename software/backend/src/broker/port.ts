@@ -8,7 +8,16 @@ export interface PublishOptions {
   retain?: boolean;
 }
 
+/** Broker fora do ar ou sem resposta (a API responde 503). */
+export class BrokerUnavailableError extends Error {
+  constructor(message = 'broker MQTT indisponível') {
+    super(message);
+  }
+}
+
 export interface BrokerPort {
+  /** Conectado para enviar e receber. */
+  isConnected(): boolean;
   /** Cria/atualiza a credencial MQTT do dispositivo (username = client id = device_id). */
   upsertDeviceCredentials(deviceId: string, secret: string): Promise<void>;
   /** Remove a credencial e derruba sessões abertas. */
@@ -45,16 +54,29 @@ export class MemoryBroker implements BrokerPort {
   readonly credentials = new Map<string, string>();
   readonly published: PublishedMessage[] = [];
   readonly retained = new Map<string, string>();
+  /** Simula o broker fora do ar. */
+  down = false;
+
+  isConnected(): boolean {
+    return !this.down;
+  }
+
+  private assertUp(): void {
+    if (this.down) throw new BrokerUnavailableError();
+  }
 
   async upsertDeviceCredentials(deviceId: string, secret: string): Promise<void> {
+    this.assertUp();
     this.credentials.set(deviceId, secret);
   }
 
   async removeDevice(deviceId: string): Promise<void> {
+    this.assertUp();
     this.credentials.delete(deviceId);
   }
 
   async publish(topic: string, payload: string, opts: PublishOptions = {}): Promise<void> {
+    this.assertUp();
     const msg = { topic, payload, qos: opts.qos ?? 1, retain: opts.retain ?? false };
     this.published.push(msg);
     if (msg.retain) {

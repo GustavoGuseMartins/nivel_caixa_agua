@@ -3,14 +3,14 @@ import { MqttBroker } from './broker/mqtt.js';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { migrate } from './db/migrate.js';
-import { createPool } from './db/pool.js';
+import { createPool, isTransientDbError } from './db/pool.js';
 import { startJobs } from './jobs/index.js';
 import { createFcmSender, LogPushSender, type PushSender } from './push/sender.js';
 import { handleInbound } from './services/ingest.js';
 import type { Ctx } from './services/context.js';
 
 const config = loadConfig();
-const db = createPool(config.databaseUrl);
+const db = createPool(config.databaseUrl, (err) => console.error('banco: conexão perdida:', err.message));
 await migrate(db, (m) => console.log(m));
 
 // O handler MQTT precisa do contexto completo, que só existe após o buildApp.
@@ -26,6 +26,7 @@ const broker = new MqttBroker(
   async (deviceId, kind, payload, retained) => {
     if (ctxRef) await handleInbound(ctxRef, deviceId, kind, payload, retained);
   },
+  isTransientDbError,
 );
 
 let push: PushSender = new LogPushSender();

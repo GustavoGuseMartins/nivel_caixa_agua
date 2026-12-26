@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 
 import mqtt, { type MqttClient } from 'mqtt';
 
-import { parseTopic, type BrokerPort, type InboundKind, type PublishOptions } from './port.js';
+import { BrokerUnavailableError, parseTopic, type BrokerPort, type InboundKind, type PublishOptions } from './port.js';
 
 const CONTROL_TOPIC = '$CONTROL/dynamic-security/v1';
 const RESPONSE_TOPIC = `${CONTROL_TOPIC}/response`;
@@ -70,73 +70,137 @@ interface Logger {
   error: (o: object, m?: string) => void;
 }
 
+const RESPONSE_TIMEOUT_MS = 5000;
+
+/** Rejeita com BrokerUnavailableError se `p` não terminar a tempo. */
+async function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      p,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new BrokerUnavailableError(`${what}: sem resposta do broker`)), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Duas conexões com a mesma conta:
+ *  - `client`: publicações e comandos dynsec;
+ *  - `inbound`: mensagens dos dispositivos, com sessão persistente. O PUBACK
+ *    só sai depois que a mensagem foi gravada, o que segura a leitura do
+ *    socket — por isso ela não divide a conexão com as respostas dynsec.
+ */
 export class MqttBroker implements BrokerPort {
   private client!: MqttClient;
+  private inbound?: MqttClient;
   private readonly pending = new Map<string, (r: DynsecResponse) => void>();
-  /** Fila por dispositivo: mensagens do mesmo aparelho são processadas em ordem. */
-  private readonly chains = new Map<string, Promise<unknown>>();
+  private processing: Promise<void> = Promise.resolve();
+  private retryTimer?: NodeJS.Timeout;
+  private closing = false;
 
   constructor(
     private readonly url: string,
-    private readonly opts: { username?: string; password?: string; clientId?: string },
+    private readonly opts: { username?: string; password?: string; clientId?: string; retryMs?: number },
     private readonly log: Logger,
     private readonly onInbound?: InboundHandler,
+    /** Erros passageiros (ex.: banco fora do ar): a mensagem não é confirmada e volta depois. */
+    private readonly isTransient: (err: unknown) => boolean = () => false,
   ) {}
 
   async connect(): Promise<void> {
-    this.client = mqtt.connect(this.url, {
+    const clientId = this.opts.clientId ?? `nivel-backend-${randomUUID().slice(0, 8)}`;
+    this.client = this.open(`${clientId}-ctl`, true, [RESPONSE_TOPIC]);
+    this.client.on('message', (topic, payload) => {
+      if (topic === RESPONSE_TOPIC) this.onControlResponse(payload);
+    });
+    await this.firstConnect(this.client);
+    // Garante que a assinatura das respostas dynsec já valeu.
+    await this.client.subscribeAsync(RESPONSE_TOPIC, { qos: 1 });
+
+    if (!this.onInbound) return;
+    // Sessão persistente: telemetria QoS 1 enviada com o backend fora do ar
+    // fica enfileirada no broker.
+    this.inbound = this.open(clientId, false, INBOUND_SUBSCRIPTIONS);
+    this.inbound.handleMessage = (packet, done) => {
+      const client = this.inbound!;
+      this.processing = this.handle(packet.topic.toString(), packet.payload as Buffer, packet.retain).then((ok) => {
+        if (ok) done();
+        else this.redeliverLater(client);
+      });
+    };
+    await this.firstConnect(this.inbound);
+  }
+
+  private open(clientId: string, clean: boolean, subs: string[]): MqttClient {
+    const c = mqtt.connect(this.url, {
       username: this.opts.username,
       password: this.opts.password,
-      clientId: this.opts.clientId ?? `nivel-backend-${randomUUID().slice(0, 8)}`,
-      // Sessão persistente: telemetria QoS 1 enviada com o backend fora do
-      // ar fica enfileirada no broker.
-      clean: false,
+      clientId,
+      clean,
       reconnectPeriod: 2000,
       connectTimeout: 10_000,
     });
-    this.client.on('message', (topic, payload, packet) => this.route(topic, payload, packet.retain));
-    this.client.on('error', (err) => this.log.error({ err }, 'mqtt: erro'));
-    this.client.on('reconnect', () => this.log.warn({}, 'mqtt: reconectando'));
-    this.client.on('connect', (ack) => {
-      this.log.info({ sessionPresent: ack.sessionPresent }, 'mqtt: conectado');
-      const subs = [RESPONSE_TOPIC, ...(this.onInbound ? INBOUND_SUBSCRIPTIONS : [])];
-      this.client.subscribe(subs, { qos: 1 }, (err) => {
-        if (err) this.log.error({ err }, 'mqtt: falha ao assinar');
+    c.on('error', (err) => this.log.error({ err, clientId }, 'mqtt: erro'));
+    c.on('reconnect', () => this.log.warn({ clientId }, 'mqtt: reconectando'));
+    c.on('connect', (ack) => {
+      this.log.info({ clientId, sessionPresent: ack.sessionPresent }, 'mqtt: conectado');
+      c.subscribe(subs, { qos: 1 }, (err) => {
+        if (err) this.log.error({ err, clientId }, 'mqtt: falha ao assinar');
       });
     });
-    await new Promise<void>((resolve, reject) => {
+    return c;
+  }
+
+  private firstConnect(c: MqttClient): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
       const onErr = (err: Error) => reject(err);
-      this.client.once('connect', () => {
-        this.client.off('error', onErr);
+      c.once('connect', () => {
+        c.off('error', onErr);
         resolve();
       });
-      this.client.once('error', onErr);
+      c.once('error', onErr);
     });
-    // Garante que a assinatura das respostas dynsec já valeu.
-    await this.client.subscribeAsync(RESPONSE_TOPIC, { qos: 1 });
+  }
+
+  isConnected(): boolean {
+    return Boolean(this.client?.connected) && (!this.onInbound || Boolean(this.inbound?.connected));
   }
 
   async close(): Promise<void> {
-    await this.client?.endAsync();
-    await Promise.allSettled([...this.chains.values()]);
+    this.closing = true;
+    clearTimeout(this.retryTimer);
+    await this.processing;
+    await this.inbound?.endAsync();
+    await this.client?.endAsync(!this.client.connected);
   }
 
-  private route(topic: string, payload: Buffer, retained: boolean): void {
-    if (topic === RESPONSE_TOPIC) {
-      this.onControlResponse(payload);
-      return;
-    }
+  /** Processa uma mensagem de dispositivo. false = não confirmar (o broker reenvia). */
+  private async handle(topic: string, payload: Buffer, retained: boolean): Promise<boolean> {
     const t = parseTopic(topic);
-    if (!t || !this.onInbound) return;
-    const handler = this.onInbound;
-    const prev = this.chains.get(t.deviceId) ?? Promise.resolve();
-    const next = prev
-      .then(() => handler(t.deviceId, t.kind, payload, retained))
-      .catch((err) => this.log.error({ err, topic }, 'mqtt: falha ao processar mensagem'))
-      .finally(() => {
-        if (this.chains.get(t.deviceId) === next) this.chains.delete(t.deviceId);
-      });
-    this.chains.set(t.deviceId, next);
+    if (!t || !this.onInbound) return true;
+    try {
+      await this.onInbound(t.deviceId, t.kind, payload, retained);
+      return true;
+    } catch (err) {
+      const retry = this.isTransient(err);
+      this.log.error({ err, topic, retry }, 'mqtt: falha ao processar mensagem');
+      return !retry;
+    }
+  }
+
+  /**
+   * Sem PUBACK, o broker só reenvia numa conexão nova: derruba a atual depois
+   * de uma pausa. As mensagens esperam na sessão persistente, em ordem.
+   */
+  private redeliverLater(client: MqttClient): void {
+    if (this.closing) return;
+    const stream = client.stream;
+    clearTimeout(this.retryTimer);
+    this.retryTimer = setTimeout(() => stream.destroy(), this.opts.retryMs ?? 5000);
   }
 
   private onControlResponse(payload: Buffer): void {
@@ -155,25 +219,22 @@ export class MqttBroker implements BrokerPort {
     }
   }
 
+  /** Publica já ou falha: nada fica na fila do cliente para sair atrasado. */
+  private async send(topic: string, payload: string, opts: { qos: 0 | 1; retain?: boolean }): Promise<void> {
+    if (!this.client?.connected) throw new BrokerUnavailableError();
+    await withTimeout(this.client.publishAsync(topic, payload, opts), RESPONSE_TIMEOUT_MS, `publicação em ${topic}`);
+  }
+
   /** Envia um comando dynsec e aguarda a resposta correlacionada. */
-  async control(command: Record<string, unknown>, timeoutMs = 5000): Promise<DynsecResponse> {
+  async control(command: Record<string, unknown>, timeoutMs = RESPONSE_TIMEOUT_MS): Promise<DynsecResponse> {
     const correlationData = randomUUID();
-    const res = new Promise<DynsecResponse>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(correlationData);
-        reject(new Error(`dynsec: sem resposta para ${String(command.command)}`));
-      }, timeoutMs);
-      this.pending.set(correlationData, (r) => {
-        clearTimeout(timer);
-        resolve(r);
-      });
-    });
-    await this.client.publishAsync(
-      CONTROL_TOPIC,
-      JSON.stringify({ commands: [{ ...command, correlationData }] }),
-      { qos: 1 },
-    );
-    return res;
+    const res = new Promise<DynsecResponse>((resolve) => this.pending.set(correlationData, resolve));
+    try {
+      await this.send(CONTROL_TOPIC, JSON.stringify({ commands: [{ ...command, correlationData }] }), { qos: 1 });
+      return await withTimeout(res, timeoutMs, `dynsec ${String(command.command)}`);
+    } finally {
+      this.pending.delete(correlationData);
+    }
   }
 
   private async controlOk(command: Record<string, unknown>, tolerate: RegExp | null = null): Promise<void> {
@@ -189,8 +250,8 @@ export class MqttBroker implements BrokerPort {
    * dynsecFile.ts para o motivo de não criá-lo aqui).
    */
   async ensureReady(): Promise<void> {
-    if (!this.onInbound) return;
-    const granted = await this.client.subscribeAsync(INBOUND_SUBSCRIPTIONS, { qos: 1 }).catch((err: unknown) => {
+    if (!this.inbound) return;
+    const granted = await this.inbound.subscribeAsync(INBOUND_SUBSCRIPTIONS, { qos: 1 }).catch((err: unknown) => {
       const g = (err as { packet?: { granted?: number[] } }).packet?.granted;
       if (g) return g.map((qos) => ({ qos }));
       throw err;
@@ -234,6 +295,6 @@ export class MqttBroker implements BrokerPort {
   }
 
   async publish(topic: string, payload: string, opts: PublishOptions = {}): Promise<void> {
-    await this.client.publishAsync(topic, payload, { qos: opts.qos ?? 1, retain: opts.retain ?? false });
+    await this.send(topic, payload, { qos: opts.qos ?? 1, retain: opts.retain ?? false });
   }
 }

@@ -4,13 +4,17 @@
  *
  * Regras (docs/architecture.md, seção 5, "Alertas"):
  *  - LOW_LEVEL: nível <= limite; rearma só quando volta a >= limite + histerese.
- *    Cooldown evita repetir em oscilações perto do limite.
+ *    No máximo um por LOW_COOLDOWN_MS: dentro do intervalo o alerta fica
+ *    pendente e sai na primeira leitura baixa depois dele.
  *  - SENSOR_FAILURE: N leituras não-OK seguidas; um alerta por episódio.
  *  - ABNORMAL_DROP ("alerta de queda anormal de nível"): dentro da janela
  *    noturna (fuso do usuário), pico - atual >= limiar, sustentado por
  *    >= ABNORMAL_SUSTAIN_MS; no máximo um por noite. Leituras não-OK são
  *    ignoradas. NÃO detecta microvazamento com a boia aberta (a reposição
  *    mascara a queda) — a mensagem não promete isso.
+ *  - Leitura velha (buffer offline do aparelho) atualiza o estado, mas nível
+ *    baixo e falha de sensor só alertam se uma leitura atual confirmar. A
+ *    queda noturna alerta mesmo atrasada, com o horário da leitura.
  *  - DEVICE_OFFLINE / DEVICE_BACK_ONLINE: sem mensagens há mais de
  *    offlineAfterMin; volta quando chega qualquer mensagem.
  */
@@ -25,12 +29,15 @@ export type AlertType =
 export interface AlertEvent {
   type: AlertType;
   levelPct?: number | null;
+  /** Quando aconteceu (epoch ms), se diferente de agora. */
+  at?: number;
   /** Dados para a mensagem (pico, queda, status do sensor, minutos...). */
   data?: Record<string, number | string>;
 }
 
 export interface AlertState {
-  low: { active: boolean; lastAlertAt: number | null };
+  /** `pending`: baixo, mas ainda sem aviso (cooldown ou leitura velha). */
+  low: { active: boolean; pending: boolean; lastAlertAt: number | null };
   sensor: { failures: number; alerted: boolean };
   night: {
     key: string | null;
@@ -61,12 +68,14 @@ export interface Reading {
 }
 
 export const LOW_COOLDOWN_MS = 60 * 60 * 1000;
+/** Leitura mais velha que isto não descreve a situação atual. */
+export const STALE_READING_MS = 15 * 60 * 1000;
 export const SENSOR_FAILURE_COUNT = 3;
 export const ABNORMAL_SUSTAIN_MS = 30 * 60 * 1000;
 
 export function initialAlertState(): AlertState {
   return {
-    low: { active: false, lastAlertAt: null },
+    low: { active: false, pending: false, lastAlertAt: null },
     sensor: { failures: 0, alerted: false },
     night: { key: null, peak: null, belowSince: null, alerted: false },
     offline: { alerted: false },
@@ -156,6 +165,7 @@ export function evaluateReading(
   prev: AlertState,
   r: Reading,
   cfg: AlertSettings,
+  now: number = r.ts,
 ): { state: AlertState; events: AlertEvent[] } {
   const events: AlertEvent[] = [];
   const seen = deviceSeen(prev);
@@ -163,12 +173,13 @@ export function evaluateReading(
   const s: AlertState = structuredClone(seen.state);
   s.lastTs = r.ts;
 
+  const current = now - r.ts <= STALE_READING_MS;
   const ok = r.sensorStatus === 'OK' && r.levelPct !== null;
 
   // Falha de sensor
   if (!ok) {
     s.sensor.failures += 1;
-    if (s.sensor.failures >= SENSOR_FAILURE_COUNT && !s.sensor.alerted) {
+    if (s.sensor.failures >= SENSOR_FAILURE_COUNT && !s.sensor.alerted && current) {
       s.sensor.alerted = true;
       events.push({ type: 'SENSOR_FAILURE', levelPct: null, data: { status: r.sensorStatus } });
     }
@@ -181,17 +192,20 @@ export function evaluateReading(
   const level = r.levelPct as number;
 
   // Nível baixo com histerese + cooldown
-  if (!s.low.active) {
-    if (level <= cfg.lowThresholdPct) {
+  if (level <= cfg.lowThresholdPct) {
+    if (!s.low.active) {
       s.low.active = true;
-      const cooled = s.low.lastAlertAt === null || r.ts - s.low.lastAlertAt >= LOW_COOLDOWN_MS;
-      if (cooled) {
-        s.low.lastAlertAt = r.ts;
-        events.push({ type: 'LOW_LEVEL', levelPct: level, data: { threshold: cfg.lowThresholdPct } });
-      }
+      s.low.pending = true;
+    }
+    const cooled = s.low.lastAlertAt === null || r.ts - s.low.lastAlertAt >= LOW_COOLDOWN_MS;
+    if (s.low.pending && cooled && current) {
+      s.low.pending = false;
+      s.low.lastAlertAt = r.ts;
+      events.push({ type: 'LOW_LEVEL', levelPct: level, data: { threshold: cfg.lowThresholdPct } });
     }
   } else if (level >= cfg.lowThresholdPct + cfg.hysteresisPct) {
     s.low.active = false;
+    s.low.pending = false;
   }
 
   // Queda anormal noturna
@@ -214,6 +228,7 @@ export function evaluateReading(
           events.push({
             type: 'ABNORMAL_DROP',
             levelPct: level,
+            ...(current ? {} : { at: r.ts }),
             data: { peak: round1(peak), drop: round1(drop) },
           });
         }

@@ -1,8 +1,13 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { KEEP_PER_DEVICE, storeCoredump } from '../src/services/coredumps.js';
+import { claimProof } from '../src/auth/claimProof.js';
+import { isTransientDbError } from '../src/db/pool.js';
+import { republishPendingConfigs } from '../src/services/devices.js';
+import { insertRelease, withdrawRelease } from '../src/services/firmware.js';
+import { registerIdentity } from '../src/services/identities.js';
 import { checkOfflineDevices, handleInbound } from '../src/services/ingest.js';
-import { closeDb, DEVICE, hasDb, makeApp, resetDb, telemetry } from './helpers.js';
+import { claimBody, CLAIM_KEY, closeDb, DEVICE, hasDb, makeApp, resetDb, telemetry } from './helpers.js';
 
 type T = Awaited<ReturnType<typeof makeApp>>;
 
@@ -32,14 +37,17 @@ describe.skipIf(!hasDb)('API + ingestão (Postgres real)', () => {
 
   const auth = (tok: string) => ({ authorization: `Bearer ${tok}` });
 
-  async function claim(access: string, deviceId = DEVICE) {
+  async function claimToken(access: string): Promise<string> {
     const ct = await t.app.inject({ method: 'POST', url: '/v1/devices/claim-tokens', headers: auth(access) });
     expect(ct.statusCode).toBe(201);
-    const r = await t.app.inject({
-      method: 'POST',
-      url: '/v1/device-api/claim',
-      payload: { device_id: deviceId, claim_token: json(ct).claim_token, fw_version: '0.1.0' },
-    });
+    return json(ct).claim_token;
+  }
+
+  const postClaim = (payload: Record<string, unknown>) =>
+    t.app.inject({ method: 'POST', url: '/v1/device-api/claim', payload });
+
+  async function claim(access: string) {
+    const r = await postClaim(claimBody(await claimToken(access)));
     expect(r.statusCode).toBe(200);
     return json(r) as { device_secret: string; mqtt_uri: string };
   }
@@ -105,42 +113,120 @@ describe.skipIf(!hasDb)('API + ingestão (Postgres real)', () => {
       expect(json(list)[0]).toMatchObject({ device_id: DEVICE, level_pct: null, online: false });
     });
 
-    it('token de uso único, inválido e expirado', async () => {
+    it('token inválido, expirado ou usado por outro aparelho', async () => {
       const { access_token } = await register();
-      const ct = json(await t.app.inject({ method: 'POST', url: '/v1/devices/claim-tokens', headers: auth(access_token) }));
-      const body = { device_id: DEVICE, claim_token: ct.claim_token, fw_version: '0.1.0' };
-      expect((await t.app.inject({ method: 'POST', url: '/v1/device-api/claim', payload: body })).statusCode).toBe(200);
-      expect((await t.app.inject({ method: 'POST', url: '/v1/device-api/claim', payload: body })).statusCode).toBe(410);
-      expect(
-        (await t.app.inject({ method: 'POST', url: '/v1/device-api/claim', payload: { ...body, claim_token: 'x'.repeat(32) } }))
-          .statusCode,
-      ).toBe(401);
+      const token = await claimToken(access_token);
+      expect((await postClaim(claimBody(token))).statusCode).toBe(200);
 
-      const ct2 = json(await t.app.inject({ method: 'POST', url: '/v1/devices/claim-tokens', headers: auth(access_token) }));
+      const other = 'esp32c3_ffffffffffff';
+      const otherKey = Buffer.alloc(32, 9);
+      await registerIdentity(t.db, other, otherKey);
+      expect((await postClaim(claimBody(token, other, otherKey))).statusCode).toBe(410);
+      expect((await postClaim(claimBody('x'.repeat(32)))).statusCode).toBe(401);
+
+      const late = await claimToken(access_token);
       t.clk.advance(16 * 60_000);
-      const exp = await t.app.inject({
-        method: 'POST',
-        url: '/v1/device-api/claim',
-        payload: { ...body, claim_token: ct2.claim_token },
-      });
-      expect(exp.statusCode).toBe(410);
+      expect((await postClaim(claimBody(late))).statusCode).toBe(410);
     });
 
-    it('novo dono não herda histórico; outro usuário não vê o aparelho', async () => {
+    it('resposta perdida: o mesmo aparelho repete o pedido e recebe um segredo novo', async () => {
+      const { access_token } = await register();
+      const body = claimBody(await claimToken(access_token));
+      const first = json(await postClaim(body));
+      await ingest();
+      const again = await postClaim(body);
+      expect(again.statusCode).toBe(200);
+      expect(json(again).device_secret).not.toBe(first.device_secret);
+      expect(t.broker.credentials.get(DEVICE)).toBe(json(again).device_secret);
+      expect((await t.db.query('SELECT 1 FROM telemetry')).rowCount).toBe(1);
+
+      // Depois do desvínculo o token usado não religa o aparelho.
+      await t.app.inject({ method: 'DELETE', url: `/v1/devices/${DEVICE}`, headers: auth(access_token) });
+      expect((await postClaim(body)).statusCode).toBe(410);
+    });
+
+    it('prova de posse: vetor do contrato', () => {
+      expect(claimProof(CLAIM_KEY, DEVICE, 'token-de-teste-0123456789')).toBe(
+        '76544ce115231c0e5a64c877ad2b7d78af684adb088bee6f53f61b064a5c2f1c',
+      );
+    });
+
+    it('saber o MAC não basta: sem a chave do aparelho o vínculo é recusado e nada muda', async () => {
       const ana = await register('ana@example.com');
-      await claim(ana.access_token);
+      const { device_secret } = await claim(ana.access_token);
+      await ingest();
+      const bia = await register('bia@example.com');
+      const token = await claimToken(bia.access_token);
+      const good = claimBody(token);
+
+      const { proof: _omit, ...withoutProof } = good;
+      expect((await postClaim(withoutProof)).statusCode).toBe(400);
+      const forged = await postClaim(claimBody(token, DEVICE, Buffer.alloc(32, 7)));
+      expect(forged.statusCode).toBe(403);
+      expect(json(forged).error).toBe('INVALID_DEVICE_PROOF');
+      // Prova capturada de outro token não serve.
+      const replay = await postClaim({ ...good, proof: claimBody(await claimToken(bia.access_token)).proof });
+      expect(replay.statusCode).toBe(403);
+      // Aparelho desconhecido responde igual.
+      const unknown = await postClaim(claimBody(token, 'esp32c3_ffffffffffff'));
+      expect(json(unknown).error).toBe('INVALID_DEVICE_PROOF');
+
+      expect((await t.db.query('SELECT 1 FROM telemetry')).rowCount).toBe(1);
+      expect(t.broker.credentials.get(DEVICE)).toBe(device_secret);
+      expect(json(await t.app.inject({ method: 'GET', url: '/v1/devices', headers: auth(ana.access_token) }))).toHaveLength(1);
+    });
+
+    it('aparelho de outra conta: 409 mesmo com prova válida; libera quando o dono desvincula', async () => {
+      const ana = await register('ana@example.com');
+      const { device_secret } = await claim(ana.access_token);
       await ingest();
       const bia = await register('bia@example.com');
       expect(
         (await t.app.inject({ method: 'GET', url: `/v1/devices/${DEVICE}`, headers: auth(bia.access_token) })).statusCode,
       ).toBe(404);
 
-      await claim(bia.access_token);
-      const n = await t.db.query('SELECT count(*)::int AS n FROM telemetry');
-      expect(n.rows[0].n).toBe(0);
+      const body = claimBody(await claimToken(bia.access_token));
+      const taken = await postClaim(body);
+      expect(taken.statusCode).toBe(409);
+      expect(json(taken).error).toBe('DEVICE_ALREADY_CLAIMED');
+      expect((await t.db.query('SELECT 1 FROM telemetry')).rowCount).toBe(1);
+      expect(t.broker.credentials.get(DEVICE)).toBe(device_secret);
+
+      const del = await t.app.inject({ method: 'DELETE', url: `/v1/devices/${DEVICE}`, headers: auth(ana.access_token) });
+      expect(del.statusCode).toBe(204);
+      // O erro não consumiu o token da Bia, e ela não herda o histórico.
+      expect((await postClaim(body)).statusCode).toBe(200);
+      expect((await t.db.query('SELECT 1 FROM telemetry')).rowCount).toBe(0);
       expect(json(await t.app.inject({ method: 'GET', url: '/v1/devices', headers: auth(ana.access_token) }))).toEqual([]);
-      const cfg = json(await t.app.inject({ method: 'GET', url: `/v1/devices/${DEVICE}/config`, headers: auth(bia.access_token) }));
-      expect(cfg.config_version).toBe(2); // padrão, versão crescente para o firmware aplicar
+    });
+
+    it('primeiro vínculo disputado por duas contas ao mesmo tempo: só uma ganha', async () => {
+      const ana = await claimToken((await register('ana@example.com')).access_token);
+      const bia = await claimToken((await register('bia@example.com')).access_token);
+      const res = await Promise.all([postClaim(claimBody(ana)), postClaim(claimBody(bia))]);
+      expect(res.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    });
+
+    it('conta apagada: novo dono não herda os dados', async () => {
+      const ana = await register('ana@example.com');
+      await claim(ana.access_token);
+      await ingest();
+      await t.db.query("DELETE FROM users WHERE email = 'ana@example.com'");
+      const bia = await register('bia@example.com');
+      await claim(bia.access_token);
+      expect((await t.db.query('SELECT 1 FROM telemetry')).rowCount).toBe(0);
+    });
+
+    it('broker fora do ar: 503 e o token continua válido', async () => {
+      const { access_token } = await register();
+      const body = claimBody(await claimToken(access_token));
+      t.broker.down = true;
+      const r = await postClaim(body);
+      expect(r.statusCode).toBe(503);
+      expect(json(r).error).toBe('BROKER_UNAVAILABLE');
+      expect((await t.db.query('SELECT 1 FROM devices')).rowCount).toBe(0);
+      t.broker.down = false;
+      expect((await postClaim(body)).statusCode).toBe(200);
     });
 
     it('desvincular apaga dados e revoga a credencial', async () => {
@@ -199,6 +285,7 @@ describe.skipIf(!hasDb)('API + ingestão (Postgres real)', () => {
         headers: auth(access_token),
         payload: { token: 'fcm-token-1', platform: 'android' },
       });
+      t.clk.set(1773155400_000);
       await ingest({ seq: 1 });
       const low = await ingest({ seq: 2, timestamp: 1773155400, distance_mm: 900, level_pct: 12.5, event: 'critical', critical_reasons: ['LOW_LEVEL'] });
       expect(low.status === 'stored' && low.alerts.map((a) => a.type)).toEqual(['LOW_LEVEL']);
@@ -218,6 +305,7 @@ describe.skipIf(!hasDb)('API + ingestão (Postgres real)', () => {
 
       // Token inválido é removido no próximo envio.
       t.push.invalid.add('fcm-token-1');
+      t.clk.set(1773157200_000);
       await ingest({ seq: 4, timestamp: 1773156000, sensor_status: 'SENSOR_TIMEOUT', distance_mm: null, level_pct: null });
       await ingest({ seq: 5, timestamp: 1773156600, sensor_status: 'SENSOR_TIMEOUT', distance_mm: null, level_pct: null });
       await ingest({ seq: 6, timestamp: 1773157200, sensor_status: 'SENSOR_TIMEOUT', distance_mm: null, level_pct: null });
@@ -253,6 +341,61 @@ describe.skipIf(!hasDb)('API + ingestão (Postgres real)', () => {
       expect(back.status === 'stored' && back.alerts.map((a) => a.type)).toEqual(['DEVICE_BACK_ONLINE']);
       const types = (await t.db.query('SELECT type FROM alerts ORDER BY created_at')).rows.map((r) => r.type);
       expect(types).toEqual(['DEVICE_OFFLINE', 'DEVICE_BACK_ONLINE']);
+    });
+  });
+
+  describe('robustez', () => {
+    it('buffer offline: leitura velha não vira alerta de agora; a primeira atual avisa', async () => {
+      const { access_token } = await register();
+      await claim(access_token);
+      const now = t.clk.now() / 1000;
+      const low = { distance_mm: 950 };
+      const old = await ingest({ seq: 1, timestamp: now - 3 * 3600, ...low });
+      expect(old).toMatchObject({ status: 'stored', alerts: [] });
+      const fresh = await ingest({ seq: 2, timestamp: now, ...low });
+      expect(fresh.status === 'stored' && fresh.alerts.map((a) => a.type)).toEqual(['LOW_LEVEL']);
+    });
+
+    it('desligado pelo botão não gera alerta de sem conexão', async () => {
+      const { access_token } = await register();
+      await claim(access_token);
+      await ingest();
+      await handleInbound(t.ctx, DEVICE, 'status', Buffer.from('{"state":"shutdown"}'));
+      t.clk.advance(3 * 3600_000);
+      expect(await checkOfflineDevices(t.ctx)).toBe(0);
+    });
+
+    it('config salva com o broker fora do ar é reenviada pelo job, uma vez', async () => {
+      const { access_token } = await register();
+      await claim(access_token);
+      const url = `/v1/devices/${DEVICE}/config`;
+      const cfg = json(await t.app.inject({ method: 'GET', url, headers: auth(access_token) }));
+      t.broker.down = true;
+      const put = await t.app.inject({ method: 'PUT', url, headers: auth(access_token), payload: { ...cfg, hysteresis_pct: 7 } });
+      expect(put.statusCode).toBe(200);
+      expect(await republishPendingConfigs(t.ctx)).toBe(0);
+      t.broker.down = false;
+      expect(await republishPendingConfigs(t.ctx)).toBe(1);
+      expect(JSON.parse(t.broker.retained.get(`v1/devices/${DEVICE}/config`)!)).toMatchObject({ config_version: 2, hysteresis_pct: 7 });
+      expect(await republishPendingConfigs(t.ctx)).toBe(0);
+    });
+
+    it('sair da conta remove o token de push, mesmo longo', async () => {
+      const { access_token } = await register();
+      const token = `abc:${'APA91b_-'.repeat(30)}`;
+      const add = await t.app.inject({ method: 'POST', url: '/v1/me/push-tokens', headers: auth(access_token), payload: { token, platform: 'android' } });
+      expect(add.statusCode).toBe(204);
+      const del = await t.app.inject({ method: 'DELETE', url: `/v1/me/push-tokens/${encodeURIComponent(token)}`, headers: auth(access_token) });
+      expect(del.statusCode).toBe(204);
+      expect((await t.db.query('SELECT 1 FROM push_tokens')).rowCount).toBe(0);
+    });
+
+    it('distingue banco fora do ar de erro da própria mensagem', async () => {
+      const err = await t.db.query('SELECT 1/0').catch((e: unknown) => e);
+      expect(isTransientDbError(err)).toBe(false);
+      expect(isTransientDbError(new TypeError('x'))).toBe(false);
+      expect(isTransientDbError(Object.assign(new Error(), { code: '57P01' }))).toBe(true);
+      expect(isTransientDbError(new Error('Connection terminated unexpectedly'))).toBe(true);
     });
   });
 
@@ -355,7 +498,7 @@ describe.skipIf(!hasDb)('API + ingestão (Postgres real)', () => {
   });
 
   describe('OTA', () => {
-    it('admin publica; dispositivo autentica e recebe a maior versão do canal', async () => {
+    it('dispositivo autentica e recebe a maior versão do canal; versão retirada deixa de ser oferecida', async () => {
       const { access_token } = await register();
       const { device_secret } = await claim(access_token);
       const basic = (s: string) => ({ authorization: `Basic ${Buffer.from(`${DEVICE}:${s}`).toString('base64')}` });
@@ -366,20 +509,29 @@ describe.skipIf(!hasDb)('API + ingestão (Postgres real)', () => {
       expect((await latest('errado')).statusCode).toBe(401);
 
       const sha = 'a'.repeat(64);
-      const add = (version: string, channel: string, headers = { authorization: 'Bearer admin-token-123' }) =>
-        t.app.inject({
-          method: 'POST',
-          url: '/v1/admin/firmware-releases',
-          headers,
-          payload: { version, channel, url: `https://fw.example.com/${version}.bin`, sha256: sha, size: 1000 },
-        });
-      expect((await add('0.2.0', 'stable', { authorization: 'Bearer nope' })).statusCode).toBe(401);
-      expect((await add('0.2.0', 'stable')).statusCode).toBe(201);
-      expect((await add('0.10.0', 'stable')).statusCode).toBe(201);
-      expect((await add('0.11.0-beta.1', 'beta')).statusCode).toBe(201);
+      const add = (version: string, channel: string) =>
+        insertRelease(t.db, { version, channel, url: `https://fw.example.com/${version}.bin`, sha256: sha, size: 1000 });
+      await add('0.2.0', 'stable');
+      await add('0.10.0', 'stable');
+      await add('0.11.0-beta.9', 'beta');
+      await add('0.11.0-beta.10', 'beta');
 
       expect(json(await latest())).toMatchObject({ version: '0.10.0', sha256: sha, size: 1000 });
-      expect(json(await latest(device_secret, '?channel=beta')).version).toBe('0.11.0-beta.1');
+      expect(json(await latest(device_secret, '?channel=beta')).version).toBe('0.11.0-beta.10');
+
+      expect(await withdrawRelease(t.db, '0.10.0', 'stable')).toBe(true);
+      expect(await withdrawRelease(t.db, '0.10.0', 'stable')).toBe(false);
+      expect(json(await latest()).version).toBe('0.2.0');
+      await expect(add('0.10.0', 'stable')).rejects.toMatchObject({ code: 'VERSION_WITHDRAWN' });
+
+      // Publicar por HTTP, sem conferir assinatura, não existe mais.
+      const http = await t.app.inject({
+        method: 'POST',
+        url: '/v1/admin/firmware-releases',
+        headers: { authorization: 'Bearer admin-token-123' },
+        payload: { version: '9.9.9', channel: 'stable', url: 'https://evil.example.com/x.bin', sha256: sha, size: 1 },
+      });
+      expect(http.statusCode).toBe(404);
     });
   });
 

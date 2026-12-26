@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Monitor de Nível — API V0
-  version: 0.2.0
+  version: 0.3.0
   description: |
     API HTTPS do backend (implementada em software/backend).
 
@@ -150,7 +150,8 @@ paths:
       summary: Emite token temporário de vínculo para o onboarding BLE
       description: |
         O app chama antes do provisionamento e envia o `claim_token` ao
-        dispositivo via BLE. O token expira em 15 minutos e é de uso único.
+        dispositivo via BLE. O token expira em 15 minutos e vale para um
+        único aparelho.
       responses:
         "201":
           description: Token emitido
@@ -213,6 +214,8 @@ paths:
       description: Apaga histórico, alertas e config e revoga a credencial MQTT.
       responses:
         "204": { description: Desvinculado }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
 
   /v1/devices/{device_id}/config:
     parameters:
@@ -277,6 +280,7 @@ paths:
                   id: { type: string }
                   cmd: { type: string }
         "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
 
   /v1/devices/{device_id}/telemetry:
     parameters:
@@ -338,18 +342,37 @@ paths:
       description: |
         Chamado pelo firmware logo após conectar ao Wi-Fi no onboarding.
         Gera `device_secret` (guardado com hash no backend, em NVS no
-        dispositivo). Um novo claim de outro usuário revoga o anterior.
+        dispositivo).
+
+        **Prova de posse.** `proof` é
+        `hex(HMAC-SHA256(claim_key, "nivel-claim-v1\n" + device_id + "\n" + claim_token))`,
+        em minúsculas, sem quebra de linha no fim. `claim_key` são os 32 bytes
+        gravados de fábrica no aparelho (partição `fctry`) e registrados no
+        backend com `npm run device:register`. Vetor de teste: chave com os
+        bytes 0x00 a 0x1f, `device_id` `esp32c3_a0b1c2d3e4f5`, `claim_token`
+        `token-de-teste-0123456789` resulta em
+        `76544ce115231c0e5a64c877ad2b7d78af684adb088bee6f53f61b064a5c2f1c`.
+
+        **Dono.** Um aparelho vinculado a outra conta nunca é transferido
+        (409): o dono atual precisa desvincular antes. Um novo claim da mesma
+        conta mantém o histórico e a config e troca o `device_secret`.
+
+        **Repetição.** Erros não consomem o token. Se a resposta 200 se
+        perder, o mesmo aparelho pode repetir o pedido com o mesmo token até
+        ele expirar; cada 200 traz um `device_secret` novo e invalida o
+        anterior.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [device_id, claim_token, fw_version]
+              required: [device_id, claim_token, fw_version, proof]
               properties:
                 device_id: { type: string }
                 claim_token: { type: string }
                 fw_version: { type: string }
+                proof: { type: string, pattern: "^[0-9a-f]{64}$" }
       responses:
         "200":
           description: Vinculado
@@ -361,8 +384,24 @@ paths:
                 properties:
                   device_secret: { type: string }
                   mqtt_uri: { type: string, examples: ["mqtts://mqtt.example.com:8883"] }
-        "401": { $ref: "#/components/responses/Error" }
-        "410": { $ref: "#/components/responses/Error" }
+        "400":
+          description: Pedido malformado (inclui `proof` ausente)
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "401":
+          description: "`INVALID_CLAIM_TOKEN`: token inexistente"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "403":
+          description: "`INVALID_DEVICE_PROOF`: prova errada ou aparelho não registrado"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "409":
+          description: "`DEVICE_ALREADY_CLAIMED`: vinculado a outra conta"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "410":
+          description: "`CLAIM_TOKEN_EXPIRED`: token vencido ou usado por outro aparelho"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "503":
+          description: "`BROKER_UNAVAILABLE`: tentar de novo com o mesmo token"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
 
   /v1/device-api/firmware/latest:
     get:
@@ -455,29 +494,6 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
-  /v1/admin/firmware-releases:
-    post:
-      tags: [admin]
-      security:
-        - adminToken: []
-      summary: Registra release de firmware (operação; prefira `npm run firmware:publish`)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [version, channel, url, sha256, size]
-              properties:
-                version: { type: string }
-                channel: { type: string, enum: [stable, beta] }
-                url: { type: string, format: uri, maxLength: 255 }
-                sha256: { type: string, pattern: "^[0-9a-fA-F]{64}$" }
-                size: { type: integer, minimum: 1 }
-      responses:
-        "201": { description: Registrado }
-        "401": { $ref: "#/components/responses/Error" }
-
 components:
   securitySchemes:
     userJwt:
@@ -491,7 +507,7 @@ components:
     adminToken:
       type: http
       scheme: bearer
-      description: ADMIN_TOKEN do servidor
+      description: ADMIN_TOKEN do servidor (só diagnóstico; firmware é publicado pela CLI)
 
   parameters:
     DeviceId:
@@ -516,15 +532,17 @@ components:
       description: Erro
       content:
         application/json:
-          schema:
-            type: object
-            required: [error]
-            properties:
-              error: { type: string }
-              message: { type: string }
-              details: { type: array, items: { type: string } }
+          schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        message: { type: string }
+        details: { type: array, items: { type: string } }
+
     DeviceSummary:
       type: object
       required: [device_id, name, online]

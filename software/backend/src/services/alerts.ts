@@ -52,18 +52,35 @@ export async function recordAlerts(
     const { title, message } = alertText(ev, deviceName);
     const levelPct = ev.levelPct ?? null;
     const r = await c.query<{ id: string }>(
-      `INSERT INTO alerts (device_id, type, title, message, level_pct)
-       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-      [deviceId, ev.type, title, message, levelPct],
+      `INSERT INTO alerts (device_id, type, title, message, level_pct, created_at)
+       VALUES ($1, $2, $3, $4, $5, coalesce($6, now())) RETURNING id`,
+      [deviceId, ev.type, title, message, levelPct, ev.at === undefined ? null : new Date(ev.at)],
     );
     out.push({ id: r.rows[0]!.id, deviceId, type: ev.type, title, message, levelPct });
   }
   return out;
 }
 
-/** Envia push ao dono do dispositivo e apaga tokens inválidos. Nunca lança. */
+/** Espera máxima pelo provedor de push antes de seguir para a próxima mensagem. */
+const PUSH_WAIT_MS = 3000;
+
+/**
+ * Envia push ao dono do dispositivo. Nunca lança. Se o provedor demorar, o
+ * envio continua em segundo plano para não segurar a fila de telemetria.
+ */
 export async function dispatchAlerts(ctx: Ctx, alerts: StoredAlert[]): Promise<void> {
   if (alerts.length === 0) return;
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([
+    sendAlerts(ctx, alerts),
+    new Promise<void>((r) => {
+      timer = setTimeout(r, PUSH_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+}
+
+async function sendAlerts(ctx: Ctx, alerts: StoredAlert[]): Promise<void> {
   try {
     const deviceId = alerts[0]!.deviceId;
     const r = await ctx.db.query<{ token: string }>(

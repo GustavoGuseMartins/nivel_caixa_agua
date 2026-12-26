@@ -15,8 +15,8 @@ src/
   broker/     BrokerPort (memória | mqtt.js) e dynsec do Mosquitto
   push/       PushSender (FCM | log)
   routes/     HTTP
-  jobs/       job de offline (60 s)
-  cli/        mqtt-init, publish-firmware
+  jobs/       offline e reenvio de config (60 s)
+  cli/        mqtt-init, publish-firmware, withdraw-firmware, register-device, release-device
   generated/  tipos gerados dos JSON Schemas (npm run gen:types)
   db/         migrações SQL e pool
 test/         unidade, integração (Postgres real) e ponta a ponta (Mosquitto real)
@@ -55,6 +55,34 @@ npm run dev
 Firmware apontando para este backend: `idf.py menuconfig` → **Monitor de
 Nivel** → `NIVEL_API_BASE_URL`. O vínculo pelo app cria a credencial MQTT
 do aparelho.
+
+### Registrar um aparelho
+
+O vínculo só é aceito para aparelhos registrados (prova de posse; ver
+`docs/architecture.md`, "Vínculo"). Placa de desenvolvimento: copie do
+console o `device_id` e a chave que o firmware gerou.
+
+```bash
+npm run device:register -- esp32c3_a0b1c2d3e4f5 --key <64 hex do console>
+```
+
+Fábrica: gera chave e PoP, registra e grava a entrada do
+`nvs_partition_gen.py` para a partição `fctry` (gravação em
+`firmware/README.md`). O CSV é segredo: apague-o depois de gravar a placa.
+
+```bash
+npm run device:register -- esp32c3_a0b1c2d3e4f5 --out fctry.csv
+```
+
+Dono que não consegue desvincular pelo app (apaga o histórico; requer também
+`MQTT_*` no ambiente):
+
+```bash
+npm run device:release -- esp32c3_a0b1c2d3e4f5 --yes
+```
+
+Na VPS, use `docker compose exec api node dist/cli/register-device.js ...` e
+`release-device.js`.
 
 ### Testes
 
@@ -101,7 +129,7 @@ aparecer e sobe com TLS na 8883 (a 1883 fica só na rede interna).
 Publicar firmware para OTA (o `.bin` precisa estar acessível no container):
 
 ```bash
-docker compose cp ../../../firmware/build/monitor_nivel.bin api:/tmp/fw.bin
+docker compose cp ../../../firmware/build-signed/monitor_nivel-signed.bin api:/tmp/fw.bin
 ```
 
 ```bash
@@ -112,6 +140,12 @@ Com a chave pública (`--signing-key` ou `FIRMWARE_SIGNING_PUBKEY`), só
 imagens assinadas por ela são publicadas (gerar com
 `firmware/tools/build_signed.sh`). Sem a chave, uma imagem sem assinatura
 é publicada com aviso: serve para desenvolvimento.
+
+Retirar uma versão ruim (o número não pode ser reutilizado):
+
+```bash
+docker compose exec api node dist/cli/withdraw-firmware.js 0.2.0 stable
+```
 
 Coredumps enviados pelos aparelhos (precisa de `ADMIN_TOKEN`):
 
@@ -129,5 +163,28 @@ Decodifique com o `.elf` da versão (`fw_version` da listagem):
 Push: coloque a conta de serviço do Firebase em `deploy/secrets/` e defina
 `FCM_SERVICE_ACCOUNT_FILE=/secrets/<arquivo>.json`.
 
-Backup: o essencial está nos volumes `nivel_db-data` (banco) e
-`nivel_mosquitto-data` (credenciais dos dispositivos).
+### Backup
+
+O serviço `backup` grava todo dia em `deploy/backups/` o banco e o
+`dynamic-security.json` (credenciais MQTT; sem ele, cada aparelho precisa ser
+pareado de novo no local). Guarda 14 dias (`BACKUP_KEEP_DAYS`).
+
+Isso **não** protege da perda da VPS. De outra máquina, agende a cópia (a
+pasta tem segredos: use um disco cifrado):
+
+```bash
+rsync -a usuario@vps:nivel_caixa_agua/software/backend/deploy/backups/ ~/backups-nivel/
+```
+
+Teste de restauração, num banco temporário (rode depois do primeiro deploy e
+de vez em quando):
+
+```bash
+docker compose exec backup sh /scripts/restore-test.sh
+```
+
+### Monitoramento
+
+`GET /healthz` responde 503 se o banco ou o broker estiverem fora. Aponte um
+monitor externo para `https://API_DOMAIN/healthz`; os healthchecks do Compose
+aparecem em `docker compose ps`.

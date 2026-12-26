@@ -16,6 +16,9 @@
     "test": "vitest run",
     "gen:types": "tsx scripts/gen-types.ts",
     "firmware:publish": "tsx src/cli/publish-firmware.ts",
+    "firmware:withdraw": "tsx src/cli/withdraw-firmware.ts",
+    "device:register": "tsx src/cli/register-device.ts",
+    "device:release": "tsx src/cli/release-device.ts",
     "mqtt:init": "tsx src/cli/mqtt-init.ts"
   },
   "dependencies": {

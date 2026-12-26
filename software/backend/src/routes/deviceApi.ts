@@ -7,18 +7,19 @@ import { latestRelease } from '../services/firmware.js';
 
 /** Rotas chamadas pelo firmware. */
 export async function deviceApiRoutes(app: FastifyInstance, ctx: Ctx): Promise<void> {
-  app.post<{ Body: { device_id: string; claim_token: string; fw_version: string } }>(
+  app.post<{ Body: { device_id: string; claim_token: string; fw_version: string; proof: string } }>(
     '/v1/device-api/claim',
     {
       config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
       schema: {
         body: {
           type: 'object',
-          required: ['device_id', 'claim_token', 'fw_version'],
+          required: ['device_id', 'claim_token', 'fw_version', 'proof'],
           properties: {
             device_id: { type: 'string', maxLength: 40 },
             claim_token: { type: 'string', minLength: 10, maxLength: 128 },
             fw_version: { type: 'string', maxLength: 32 },
+            proof: { type: 'string', pattern: '^[0-9a-f]{64}$' },
           },
         },
       },
