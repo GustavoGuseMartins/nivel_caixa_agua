@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-Gera a BOM e o arquivo de posições (CPL) no formato da JLCPCB.
+Gera os arquivos de fabricação da JLCPCB: Gerbers, furação, BOM e posições (CPL).
 
     /usr/bin/python3 hardware/kicad/tools/gen_production.py
 
 Saídas em hardware/production/:
+    gerbers_jlcpcb.zip   Gerbers das 2 camadas e furação Excellon (PTH e NPTH)
     bom_jlcpcb.csv   Comment, Designator, Footprint, LCSC Part #
     cpl_jlcpcb.csv   Designator, Mid X, Mid Y, Layer, Rotation
 
@@ -16,7 +17,10 @@ encapsulamentos, então confira o pino 1 de cada CI no 3D Placement Preview.
 import csv
 import os
 import re
+import subprocess
 import sys
+import tempfile
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -36,6 +40,23 @@ def write_csv(name, header, rows):
         w = csv.writer(fh, lineterminator="\n")
         w.writerow(header)
         w.writerows(rows)
+
+
+GERBER_LAYERS = "F.Cu,B.Cu,F.Paste,F.SilkS,B.SilkS,F.Mask,B.Mask,Edge.Cuts"
+
+
+def write_gerbers():
+    """Exporta Gerbers e furação com o kicad-cli e junta tudo em um .zip."""
+    with tempfile.TemporaryDirectory() as tmp:
+        out = tmp + os.sep
+        for cmd in (["gerbers", "-l", GERBER_LAYERS, "--subtract-soldermask", "-o", out],
+                    ["drill", "--excellon-separate-th", "-o", out]):
+            subprocess.run(["kicad-cli", "pcb", "export", *cmd, gen_pcb.PCB], check=True, stdout=subprocess.DEVNULL)
+        names = sorted(n for n in os.listdir(tmp) if not n.endswith(".gbrjob"))
+        with zipfile.ZipFile(os.path.join(PROD_DIR, "gerbers_jlcpcb.zip"), "w", zipfile.ZIP_DEFLATED) as z:
+            for n in names:
+                z.write(os.path.join(tmp, n), n)
+    return len(names)
 
 
 def main():
@@ -62,6 +83,7 @@ def main():
         rows.append([ref, f"{pcbnew.ToMM(pos.x):.4f}mm", f"{-pcbnew.ToMM(pos.y):.4f}mm",
                      "Top" if fp.GetLayer() == pcbnew.F_Cu else "Bottom", f"{fp.GetOrientationDegrees() % 360:g}"])
     write_csv("cpl_jlcpcb.csv", ["Designator", "Mid X", "Mid Y", "Layer", "Rotation"], rows)
+    print(f"OK: {write_gerbers()} arquivos de Gerber e furação")
     print(f"OK: {len(groups)} códigos LCSC, {len(rows)} componentes montados")
 
 

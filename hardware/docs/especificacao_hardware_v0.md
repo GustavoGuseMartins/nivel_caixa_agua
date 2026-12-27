@@ -121,7 +121,7 @@ Esta tabela é compartilhada com a equipe/documento de software e **não deve se
 | Item | Custo Médio (Varejo BR) | Notas de Engenharia e Otimização |
 |---|---|---|
 | **Sensor Ultrassônico IP67 `A02YYUW`** | R$ 115 (import.) a R$ 227 (BR) | Principal item de custo; compra em lote reduz drasticamente o valor unitário. Opera de **-15 a 60 °C**. |
-| **Caixa Hermética ABS IP65** | R$ 10 a R$ 25 | Tampa transparente permite usar LED SMD e eliminar o LED de painel externo. |
+| **Caixa impressa em 3D (ASA ou PETG)** | *(cotar)* | Substitui a caixa ABS IP65 de R$ 10 a R$ 25. Medidas em `medidas_para_caixa.md`. Tampa transparente permite usar LED SMD e eliminar o LED de painel externo. |
 | **Prensa-Cabos PG7 (par)** | R$ 5 a R$ 15 | Aceita cabo de 3 a 6,5 mm e **não passa conector montado**. Para o USB-C, usar modelo bipartido ou com inserto cortado. |
 | **Botão Push-Button 12 mm IP65 (`PBS-33B`)** | R$ 4 a R$ 5 | Botão NA montado na tampa para BLE e *Deep Sleep*. |
 | **LED de Painel 6 mm IP67 (3–6 V)** | R$ 10 a R$ 16 | Opcional caso a caixa possua tampa transparente. |
@@ -153,7 +153,7 @@ Esta tabela é compartilhada com a equipe/documento de software e **não deve se
 
 - **Verniz Conformacional:** aplicar sobre a PCB montada **somente após concluir os testes de bancada** (mascarando conectores `J1`, `J2`, `J3` e botões `SW1`, `SW2`).
 - **Proibido *potting* (resina epóxi) sobre a antena:** dessintoniza o Wi-Fi e impede manutenção.
-- **Caixa Hermética:** ABS **IP65/IP67** instalada **fora** do reservatório. Nunca usar caixa metálica (atenua o sinal Wi-Fi).
+- **Caixa:** impressa em 3D (ASA ou PETG, com junta de vedação e teste com água), instalada **fora** do reservatório. Nunca usar caixa metálica (atenua o sinal Wi-Fi).
 - **Entrada de Cabos:** instalar os prensa-cabos **PG7 voltados para baixo** com curva de gotejamento (*drip loop*) nos cabos de energia e sensor.
 - **Condensação e Corrosão:** avaliar inclusão de **válvula equalizadora de pressão IP68** na caixa hermética (reduz condensação por variação térmica dia/noite) e usar ferragens de fixação em **aço inox 304/316**.
 - **Limite de calor do sensor:** o `A02YYUW` opera até **60 °C**, menos que o resto da placa. É a peça mais sensível ao calor do telhado: evitar sol direto na tampa e registrar a temperatura no teste em campo.

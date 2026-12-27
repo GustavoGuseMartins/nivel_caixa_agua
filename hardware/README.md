@@ -16,11 +16,14 @@ hardware/
 │       ├── gen_pcb.py                            # gera a PCB (posição, zonas, rotas)
 │       ├── monitor_nivel_v0.ses                  # roteamento salvo do Freerouting
 │       ├── check_pcb.py                          # confere PCB × esquemático + DRC
-│       └── gen_production.py                     # gera BOM e CPL da JLCPCB
+│       └── gen_production.py                     # gera Gerbers, BOM e CPL da JLCPCB
 ├── docs/
 │   ├── monitor_nivel_v0_esquematico.pdf          # esquemático em PDF
-│   └── monitor_nivel_v0_pcb_top/bottom.png       # prévia do layout
+│   ├── monitor_nivel_v0_pcb_top/bottom.png       # prévia do layout
+│   ├── medidas_para_caixa.md                     # medidas para a caixa impressa em 3D
+│   └── monitor_nivel_v0_placa.step               # placa e peças altas em 3D
 └── production/
+    ├── gerbers_jlcpcb.zip                       # Gerbers e furação
     ├── bom_jlcpcb.csv                            # lista de peças para a JLCPCB
     └── cpl_jlcpcb.csv                            # posições para a montagem
 ```
@@ -162,7 +165,7 @@ baixar o GPIO5, o sensor continua recebendo energia pelo pino RX.
 |---|---|
 | Placa | 66 × 50 mm, cantos R2, 2 camadas, 1,6 mm, HASL sem chumbo |
 | Montagem | todos os componentes no **Top** (Economic PCBA, um estêncil) |
-| Fixação | 4 furos M3 (3,2 mm, NPTH) a 3,5 mm das bordas: **provisório**, ajustar à caixa |
+| Fixação | 4 furos M3 (3,2 mm, NPTH) a 3,5 mm das bordas; a caixa impressa em 3D segue a placa |
 | Regras | trilha mín. 0,15 mm, folga mín. 0,15 mm, via 0,6/0,3 mm, furo mín. 0,3 mm, cobre a 0,4 mm da borda |
 
 Classes de rede (ficam no `.kicad_pro`):
@@ -235,7 +238,8 @@ do D- atrás do USB-C.
 ```
 
 O primeiro comando refaz a placa a partir da netlist do esquemático e reaplica
-o roteamento salvo. O último gera BOM e CPL em `production/`. Para rotear do zero (depois de mudar o posicionamento),
+o roteamento salvo. O último gera Gerbers,
+furação, BOM e CPL em `production/`. Para rotear do zero (depois de mudar o posicionamento),
 baixe o [Freerouting 1.9.0](https://github.com/freerouting/freerouting/releases/tag/v1.9.0)
 (precisa de Java 17+; sem tela, o script usa `xvfb-run`) e rode:
 
@@ -258,11 +262,12 @@ existe em outros Pythons. Fora da GUI, o script define `KICAD7_FOOTPRINT_DIR`
 > Mudanças no esquemático entram pelo **Atualizar PCB a partir do esquemático
 > (F8)**, que já casa os footprints pelos UUIDs dos símbolos.
 
-### Pendências do layout (antes de gerar Gerbers)
+### Pendências (antes de pedir as placas)
 
 - [ ] **Ordem dos pinos do J2**: confirmar no chicote do `A02YYUW` comprado
       (hoje segue o padrão DFRobot). Se mudar, só o roteamento do J2 é afetado.
-- [ ] **Furos de fixação e tamanho da placa**: ajustar à caixa hermética escolhida.
+- [x] **Furos de fixação e tamanho da placa**: mantidos. A caixa será impressa em 3D
+      em volta da placa ([medidas](docs/medidas_para_caixa.md)).
 - [ ] **Revisão manual das rotas automáticas**: o Freerouting deixou alguns
       desvios que podem ser limpos à mão (por exemplo, o laço de `+3V3` em volta
       do `C9` e o caminho longo do `+5V` até o `R13`).
@@ -272,9 +277,15 @@ existe em outros Pythons. Fora da GUI, o script define `KICAD7_FOOTPRINT_DIR`
       de borracha cortado, que aceite o cabo já montado.
 - [ ] **Antena**: há placa sob a antena, e a Espressif prefere a antena para
       fora. Aceito no protótipo; medir o sinal Wi-Fi dentro da caixa.
-- [ ] **Gerbers e furação**: gerar só depois de fechar caixa, furos e contorno.
+- [x] **Gerbers e furação**: `production/gerbers_jlcpcb.zip`. Gerar de novo se a PCB mudar.
 - [ ] **Rotação no CPL**: `cpl_jlcpcb.csv` usa os ângulos do KiCad. Conferir o
       pino 1 de J1 a J3, U1 a U5, Q1, Q2 e D1 no *3D Placement Preview*.
+
+## Opções do pedido na JLCPCB
+
+2 camadas, 66 × 50 mm, FR-4 de 1,6 mm, cobre de 1 oz, HASL sem chumbo, furo
+mínimo de 0,3 mm. Montagem *Economic* só no Top, com `bom_jlcpcb.csv` e
+`cpl_jlcpcb.csv`. **R13 e R17 ficam sem montar**: não estão na BOM.
 
 ## Pontos para conferir antes do pedido
 

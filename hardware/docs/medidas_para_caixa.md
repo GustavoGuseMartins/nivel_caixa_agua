@@ -1,0 +1,67 @@
+# Medidas da placa para a caixa impressa em 3D (Rev 1.1)
+
+Origem no **canto inferior esquerdo** da placa, vista por cima, com o USB-C
+embaixo e a antena em cima. X para a direita, Y para cima, em mm. Alturas
+contadas a partir da face de cima da placa.
+
+O modelo [`monitor_nivel_v0_placa.step`](monitor_nivel_v0_placa.step) usa a mesma
+origem (Z = 0 na face de baixo da placa). Ele traz a placa com os furos e blocos
+no lugar das peças altas, já com os plugues do sensor e da tampa encaixados.
+
+## Placa
+
+| Item | Medida |
+|---|---|
+| Contorno | 66 × 50 mm, cantos com raio de 2 mm, espessura de 1,6 mm |
+| Furos de fixação | 4 furos de 3,2 mm (M3) em (3,5; 3,5), (62,5; 3,5), (3,5; 46,5), (62,5; 46,5) |
+| Entre centros dos furos | 59 × 43 mm |
+| Apoio e cabeça do parafuso | até 6,5 mm de diâmetro |
+| Face de baixo | sem componentes; deixar 3 mm ou mais livres |
+
+## Peças que a caixa precisa respeitar
+
+| Peça | X | Y | Altura |
+|---|---|---|---|
+| USB-C (J1) | 41,5 a 50,5 (centro em 46) | passa 0,55 mm da borda de baixo | cerca de 3,3 mm |
+| Conector do sensor (J2) | 0,9 a 6,0 | 19,0 a 31,0 | 6,6 mm; 8,6 mm com o plugue |
+| Conector da tampa (J3) | 56,9 a 62,0 | 18,5 a 30,5 | 6,6 mm; 8,6 mm com o plugue |
+| ESP32 (U1) | 31,0 a 49,0 | 29,7 a 49,8 | cerca de 3,3 mm |
+| Botões RST e BOOT | 11,2 a 17,8 | 30,4 a 44,0 | cerca de 1,6 mm |
+| LED interno (D1) | 23,4 | 35,1 | menos de 1 mm |
+
+As alturas de J2 e J3 vêm da ficha da peça. As marcadas com "cerca de" são
+aproximadas: deixe pelo menos 1 mm de folga.
+
+## Espaço em volta
+
+- **Antena:** a faixa X de 25,8 a 54,3 e Y de 43,5 para cima não pode ter metal
+  por cima, por baixo nem à frente (parafuso, inserto, prensa-cabo metálico, fio).
+  A Espressif recomenda **15 mm livres** entre a antena e a caixa, em todas as
+  direções. Atrás da antena há a própria placa, o que foi aceito no protótipo.
+- **USB-C:** o cabo entra por baixo. Reservar cerca de 40 mm entre a borda da
+  placa e a parede, para o plugue e a curva do cabo. Medir o cabo comprado.
+- **J2 e J3:** os fios saem para cima. Reservar cerca de 10 mm acima do plugue.
+- **Altura interna:** 30 mm ou mais acima da placa se o botão ficar na tampa.
+  Medir a parte de trás do botão comprado.
+
+Seguindo isso, o espaço interno fica em torno de **72 × 105 × 40 mm**
+(largura × altura × profundidade).
+
+## Material e vedação
+
+- Imprimir em **ASA ou PETG**, não em PLA, que amolece com o calor do telhado.
+  Não usar filamento com fibra de carbono ou metal: atrapalha o Wi-Fi.
+- Peça impressa não é estanque por si só. Usar paredes de 3 mm ou mais, junta de
+  borracha na tampa e testar com água antes de instalar.
+- Prensa-cabos e entrada de cabos na parede **de baixo**, longe da antena.
+
+## Prensa-cabos
+
+O PG7 aceita cabo de 3 a 6,5 mm, mas o conector montado não passa por ele.
+
+- **Sensor:** soltar os terminais do conector JST-PH, passar os fios e encaixar
+  de novo na mesma ordem.
+- **USB-C:** usar prensa-cabo bipartido ou com borracha cortada, com passagem
+  maior que o plugue do cabo comprado.
+
+Comprar os prensa-cabos e os cabos antes de fechar os furos da caixa.
