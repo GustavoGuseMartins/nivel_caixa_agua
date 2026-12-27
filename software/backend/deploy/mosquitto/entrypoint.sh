@@ -24,20 +24,27 @@ cp "$crt" "$certs/server.crt"
 cp "$key" "$certs/server.key"
 chown -R mosquitto:mosquitto "$certs" /mosquitto/data
 chmod 600 "$certs/server.key"
-sum=$(cat "$crt" | md5sum)
+sum=$(md5sum <"$crt")
 
 /usr/sbin/mosquitto -c /mosquitto/config/mosquitto.conf &
 pid=$!
 trap 'kill -TERM "$pid" 2>/dev/null; wait "$pid"; exit 0' TERM INT
 
+# Confere a cada 10 s se o broker continua vivo e se o certificado mudou. Se o
+# broker cair sozinho, o script termina com erro e o Docker o reinicia.
 while kill -0 "$pid" 2>/dev/null; do
-  sleep 3600 &
+  sleep 10 &
   wait $! || true
-  if [ "$(cat "$crt" | md5sum)" != "$sum" ]; then
+  new=$(md5sum <"$crt" 2>/dev/null) || continue
+  if [ -n "$new" ] && [ "$new" != "$sum" ]; then
     echo "certificado renovado: reiniciando o broker"
-    kill -TERM "$pid"
+    kill -TERM "$pid" 2>/dev/null || true
     wait "$pid" || true
     exit 0
   fi
 done
-wait "$pid"
+status=0
+wait "$pid" || status=$?
+echo "ERRO: o broker terminou sozinho (status $status)" >&2
+[ "$status" -ne 0 ] || status=1
+exit "$status"

@@ -1,5 +1,6 @@
 /** Vínculo, consulta, configuração e comandos de dispositivos. */
 import { randomToken, safeEqualHex, sha256Hex } from '../auth/crypto.js';
+import { claimProof } from '../auth/claimProof.js';
 import { topics } from '../broker/port.js';
 import {
   defaultDeviceConfig,
@@ -7,7 +8,7 @@ import {
   type DeviceConfig,
 } from '../domain/contracts.js';
 import { round1, volumeLiters } from '../domain/level.js';
-import { withTx, type DbClient } from '../db/pool.js';
+import { withTx } from '../db/pool.js';
 import { HttpError, type Ctx } from './context.js';
 
 export const DEVICE_ID_RE = /^[a-z0-9]+_[0-9a-f]{12}$/;
@@ -23,7 +24,10 @@ export async function issueClaimToken(
   const token = randomToken(24);
   const expires = new Date(ctx.now() + ctx.config.claimTokenTtlMin * 60_000);
   // Limpeza oportunista de tokens vencidos do usuário.
-  await ctx.db.query('DELETE FROM claim_tokens WHERE user_id = $1 AND expires_at < now()', [userId]);
+  await ctx.db.query('DELETE FROM claim_tokens WHERE user_id = $1 AND expires_at < $2', [
+    userId,
+    new Date(ctx.now()),
+  ]);
   await ctx.db.query('INSERT INTO claim_tokens (token_hash, user_id, expires_at) VALUES ($1, $2, $3)', [
     sha256Hex(token),
     userId,
@@ -34,94 +38,125 @@ export async function issueClaimToken(
 
 /**
  * O dispositivo troca o claim_token por credenciais permanentes.
+ *
+ * Exige a prova de posse (auth/claimProof.ts) e nunca tira o aparelho de outra
+ * conta: o dono atual precisa desvincular antes. Nenhum erro consome o token.
+ *
+ * O mesmo aparelho pode repetir o pedido com o mesmo token enquanto ele não
+ * expira (a resposta pode ter se perdido): recebe um segredo novo.
+ *
  * A credencial MQTT é criada antes do COMMIT: se o broker falhar, nada é
  * gravado e o token continua válido para nova tentativa do firmware.
  */
 export async function claimDevice(
   ctx: Ctx,
-  input: { device_id: string; claim_token: string; fw_version: string },
+  input: { device_id: string; claim_token: string; fw_version: string; proof: string },
 ): Promise<{ device_secret: string; mqtt_uri: string }> {
   if (!DEVICE_ID_RE.test(input.device_id)) throw new HttpError(400, 'INVALID_DEVICE_ID');
   if (!FW_RE.test(input.fw_version)) throw new HttpError(400, 'INVALID_FW_VERSION');
 
   const secret = randomToken(32);
-  const { config } = await withTx(ctx.db, async (c) => {
-    const t = await c.query<{ user_id: string; expires_at: Date; used_at: Date | null }>(
-      'SELECT user_id, expires_at, used_at FROM claim_tokens WHERE token_hash = $1 FOR UPDATE',
-      [sha256Hex(input.claim_token)],
+  const tokenHash = sha256Hex(input.claim_token);
+  await withTx(ctx.db, async (c) => {
+    const t = await c.query<{ user_id: string; expires_at: Date; used_at: Date | null; used_by_device: string | null }>(
+      'SELECT user_id, expires_at, used_at, used_by_device FROM claim_tokens WHERE token_hash = $1 FOR UPDATE',
+      [tokenHash],
     );
     const tok = t.rows[0];
     if (!tok) throw new HttpError(401, 'INVALID_CLAIM_TOKEN');
-    if (tok.used_at || tok.expires_at.getTime() < ctx.now()) {
-      throw new HttpError(410, 'CLAIM_TOKEN_EXPIRED');
-    }
-    await c.query('UPDATE claim_tokens SET used_at = now() WHERE token_hash = $1', [
-      sha256Hex(input.claim_token),
+    if (tok.expires_at.getTime() < ctx.now()) throw new HttpError(410, 'CLAIM_TOKEN_EXPIRED');
+
+    // Aparelho não registrado e prova errada dão a mesma resposta.
+    const id = await c.query<{ claim_key: Buffer }>('SELECT claim_key FROM device_identities WHERE device_id = $1', [
+      input.device_id,
     ]);
+    const key = id.rows[0]?.claim_key;
+    if (!key || !safeEqualHex(input.proof, claimProof(key, input.device_id, input.claim_token))) {
+      ctx.log.warn({ device_id: input.device_id, registered: Boolean(key) }, 'vínculo recusado: prova de posse inválida');
+      throw new HttpError(403, 'INVALID_DEVICE_PROOF');
+    }
 
     const prev = await c.query<{ owner_id: string | null }>(
       'SELECT owner_id FROM devices WHERE device_id = $1 FOR UPDATE',
       [input.device_id],
     );
     const prevOwner = prev.rows[0]?.owner_id ?? null;
-    const ownerChanged = prev.rows.length > 0 && prevOwner !== tok.user_id;
-    if (ownerChanged) {
-      // Novo dono não herda o histórico nem a configuração do anterior.
-      await c.query('DELETE FROM telemetry WHERE device_id = $1', [input.device_id]);
-      await c.query('DELETE FROM alerts WHERE device_id = $1', [input.device_id]);
-      await c.query('DELETE FROM alert_state WHERE device_id = $1', [input.device_id]);
+    if (tok.used_at && (tok.used_by_device !== input.device_id || prevOwner !== tok.user_id)) {
+      throw new HttpError(410, 'CLAIM_TOKEN_EXPIRED');
+    }
+    if (prevOwner !== null && prevOwner !== tok.user_id) throw new HttpError(409, 'DEVICE_ALREADY_CLAIMED');
+
+    await c.query('UPDATE claim_tokens SET used_at = now(), used_by_device = $2 WHERE token_hash = $1', [
+      tokenHash,
+      input.device_id,
+    ]);
+
+    // Linha sem dono (a conta anterior foi apagada): não herda os dados dela.
+    if (prev.rows.length > 0 && prevOwner === null) {
+      await c.query('DELETE FROM devices WHERE device_id = $1', [input.device_id]);
     }
 
-    await c.query(
+    // Dois primeiros vínculos simultâneos do mesmo aparelho: o WHERE impede
+    // que o segundo tome a linha que o primeiro acabou de criar.
+    const up = await c.query(
       `INSERT INTO devices (device_id, owner_id, secret_hash, fw_version, claimed_at)
        VALUES ($1, $2, $3, $4, now())
        ON CONFLICT (device_id) DO UPDATE SET
-         owner_id = EXCLUDED.owner_id, secret_hash = EXCLUDED.secret_hash,
-         fw_version = EXCLUDED.fw_version, claimed_at = now(),
-         name = CASE WHEN $5 THEN 'Caixa d''água' ELSE devices.name END,
-         last_reading_at = CASE WHEN $5 THEN NULL ELSE devices.last_reading_at END,
-         last_level_pct = CASE WHEN $5 THEN NULL ELSE devices.last_level_pct END,
-         last_distance_mm = CASE WHEN $5 THEN NULL ELSE devices.last_distance_mm END,
-         last_sensor_status = CASE WHEN $5 THEN NULL ELSE devices.last_sensor_status END`,
-      [input.device_id, tok.user_id, sha256Hex(secret), input.fw_version, ownerChanged],
+         secret_hash = EXCLUDED.secret_hash, fw_version = EXCLUDED.fw_version, claimed_at = now()
+       WHERE devices.owner_id = EXCLUDED.owner_id`,
+      [input.device_id, tok.user_id, sha256Hex(secret), input.fw_version],
     );
+    if (up.rowCount === 0) throw new HttpError(409, 'DEVICE_ALREADY_CLAIMED');
 
-    const cfg = await ensureConfig(c, input.device_id, ownerChanged);
+    const cfg = defaultDeviceConfig();
+    await c.query(
+      `INSERT INTO device_configs (device_id, version, config) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+      [input.device_id, cfg.config_version, JSON.stringify(cfg)],
+    );
     await ctx.broker.upsertDeviceCredentials(input.device_id, secret);
-    return { config: cfg };
   });
 
-  await publishConfig(ctx, input.device_id, config);
+  await publishConfig(ctx, input.device_id);
   ctx.log.info({ device_id: input.device_id }, 'dispositivo vinculado');
   return { device_secret: secret, mqtt_uri: ctx.config.deviceMqttUri };
 }
 
-/** Garante uma config; com reset, volta ao padrão mantendo a versão crescente. */
-async function ensureConfig(c: DbClient, deviceId: string, reset: boolean): Promise<DeviceConfig> {
-  const r = await c.query<{ version: number; config: DeviceConfig }>(
-    'SELECT version, config FROM device_configs WHERE device_id = $1 FOR UPDATE',
-    [deviceId],
-  );
-  const cur = r.rows[0];
-  if (cur && !reset) return cur.config;
-  const cfg = { ...defaultDeviceConfig(), config_version: cur ? cur.version + 1 : 1 };
-  await c.query(
-    `INSERT INTO device_configs (device_id, version, config) VALUES ($1, $2, $3)
-     ON CONFLICT (device_id) DO UPDATE SET version = EXCLUDED.version, config = EXCLUDED.config,
-       acked_version = NULL, ack_error = NULL, updated_at = now()`,
-    [deviceId, cfg.config_version, JSON.stringify(cfg)],
-  );
-  return cfg;
+/**
+ * Publica a config vigente, retida: o dispositivo a recebe ao (re)conectar.
+ * A linha fica travada durante a publicação para que duas publicações
+ * simultâneas nunca deixem retida uma versão antiga. Se o broker falhar,
+ * published_version fica para trás e republishPendingConfigs tenta de novo.
+ */
+export async function publishConfig(ctx: Ctx, deviceId: string): Promise<boolean> {
+  try {
+    await withTx(ctx.db, async (c) => {
+      const r = await c.query<{ version: number; config: DeviceConfig }>(
+        'SELECT version, config FROM device_configs WHERE device_id = $1 FOR UPDATE',
+        [deviceId],
+      );
+      const cur = r.rows[0];
+      if (!cur) return;
+      await ctx.broker.publish(topics.config(deviceId), JSON.stringify(cur.config), { qos: 1, retain: true });
+      await c.query('UPDATE device_configs SET published_version = $2 WHERE device_id = $1', [deviceId, cur.version]);
+    });
+    return true;
+  } catch (err) {
+    ctx.log.error({ err, device_id: deviceId }, 'falha ao publicar config');
+    return false;
+  }
 }
 
-/** Config retida: o dispositivo recebe a última ao (re)conectar. */
-export async function publishConfig(ctx: Ctx, deviceId: string, cfg: DeviceConfig): Promise<void> {
-  try {
-    await ctx.broker.publish(topics.config(deviceId), JSON.stringify(cfg), { qos: 1, retain: true });
-  } catch (err) {
-    // A config fica no banco; o job de reconciliação/novo PUT republica.
-    ctx.log.error({ err, device_id: deviceId }, 'falha ao publicar config');
+/** Job: reenvia as configs que não chegaram ao broker. Para na primeira falha. */
+export async function republishPendingConfigs(ctx: Ctx): Promise<number> {
+  const r = await ctx.db.query<{ device_id: string }>(
+    'SELECT device_id FROM device_configs WHERE published_version IS DISTINCT FROM version ORDER BY updated_at LIMIT 500',
+  );
+  let n = 0;
+  for (const { device_id } of r.rows) {
+    if (!(await publishConfig(ctx, device_id))) break;
+    n++;
   }
+  return n;
 }
 
 /** HTTP Basic do dispositivo (device_id:device_secret). */
@@ -235,8 +270,21 @@ export async function renameDevice(ctx: Ctx, userId: string, deviceId: string, n
 
 /** Desvincula: apaga dados e revoga a credencial MQTT. */
 export async function unclaimDevice(ctx: Ctx, userId: string, deviceId: string): Promise<void> {
+  await assertOwner(ctx, userId, deviceId);
+  await releaseDevice(ctx, deviceId, userId);
+}
+
+/** Libera o aparelho para outro vínculo. Sem `ownerId`, é uma operação de suporte. */
+export async function releaseDevice(
+  ctx: Pick<Ctx, 'db' | 'broker'> & { log: Pick<Ctx['log'], 'warn'> },
+  deviceId: string,
+  ownerId?: string,
+): Promise<void> {
   await withTx(ctx.db, async (c) => {
-    const r = await c.query('DELETE FROM devices WHERE device_id = $1 AND owner_id = $2', [deviceId, userId]);
+    const r = await c.query('DELETE FROM devices WHERE device_id = $1 AND ($2::uuid IS NULL OR owner_id = $2)', [
+      deviceId,
+      ownerId ?? null,
+    ]);
     if (r.rowCount === 0) throw new HttpError(404, 'DEVICE_NOT_FOUND');
     await ctx.broker.removeDevice(deviceId);
   });
@@ -293,7 +341,7 @@ export async function putConfig(
     );
     return next;
   });
-  await publishConfig(ctx, deviceId, saved);
+  await publishConfig(ctx, deviceId);
   return saved;
 }
 

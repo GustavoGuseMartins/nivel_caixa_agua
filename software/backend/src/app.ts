@@ -7,6 +7,7 @@ import fastifyRateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 
+import { BrokerUnavailableError } from './broker/port.js';
 import { adminRoutes } from './routes/admin.js';
 import { authRoutes } from './routes/auth.js';
 import { deviceApiRoutes } from './routes/deviceApi.js';
@@ -45,6 +46,8 @@ export async function buildApp(
     logger: opts.logger ?? false,
     trustProxy: opts.trustProxy ?? false,
     bodyLimit: 64 * 1024,
+    // Tokens do FCM passam de 100 caracteres (padrão) em DELETE /v1/me/push-tokens/:token.
+    routerOptions: { maxParamLength: 4096 },
   });
   const full: Ctx = { ...ctx, log: app.log };
 
@@ -76,6 +79,10 @@ export async function buildApp(
         ...(err.details ? { details: err.details } : {}),
       });
     }
+    if (err instanceof BrokerUnavailableError) {
+      req.log.error({ err }, 'broker indisponível');
+      return reply.code(503).send({ error: 'BROKER_UNAVAILABLE', message: err.message });
+    }
     const e = err as { validation?: unknown; statusCode?: number; code?: string; message: string };
     if (e.validation) {
       return reply.code(400).send({ error: 'VALIDATION', message: e.message });
@@ -87,9 +94,13 @@ export async function buildApp(
     return reply.code(500).send({ error: 'INTERNAL' });
   });
 
-  app.get('/healthz', async () => {
-    await full.db.query('SELECT 1');
-    return { ok: true };
+  app.get('/healthz', async (_req, reply) => {
+    const db = await full.db.query('SELECT 1').then(
+      () => true,
+      () => false,
+    );
+    const mqtt = full.broker.isConnected();
+    return reply.code(db && mqtt ? 200 : 503).send({ ok: db && mqtt, db, mqtt });
   });
 
   await app.register(async (i) => authRoutes(i, full));

@@ -16,10 +16,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { buildDynsecConfig } from '../src/broker/dynsecFile.js';
 import { MqttBroker } from '../src/broker/mqtt.js';
+import { isTransientDbError } from '../src/db/pool.js';
 import { MemoryPushSender } from '../src/push/sender.js';
 import { handleInbound } from '../src/services/ingest.js';
 import type { Ctx } from '../src/services/context.js';
-import { closeDb, DEVICE, getDb, hasDb, resetDb, telemetry, testConfig } from './helpers.js';
+import { claimBody, closeDb, DEVICE, getDb, hasDb, resetDb, telemetry, testConfig } from './helpers.js';
 
 const PLUGIN = process.env.MOSQUITTO_DYNSEC_PLUGIN ?? '/usr/lib/x86_64-linux-gnu/mosquitto_dynamic_security.so';
 
@@ -84,6 +85,8 @@ describe.skipIf(!hasMosquitto || !hasDb)('e2e com Mosquitto + dynsec', () => {
   let bridge: MqttBroker;
   let ctx: Ctx;
   let access: string;
+  /** Simula o banco fora do ar para a ingestão. */
+  let dbDown = false;
   let app: Awaited<ReturnType<typeof buildApp>>['app'];
 
   beforeAll(async () => {
@@ -120,9 +123,10 @@ describe.skipIf(!hasMosquitto || !hasDb)('e2e com Mosquitto + dynsec', () => {
     await resetDb(db);
     let ctxRef: Ctx | null = null;
     const quiet = { info: () => {}, warn: () => {}, error: () => {} };
-    bridge = new MqttBroker(url, { username: 'admin', password: 'admin-pw', clientId: 'nivel-backend-test' }, quiet, async (id, kind, payload, retained) => {
+    bridge = new MqttBroker(url, { username: 'admin', password: 'admin-pw', clientId: 'nivel-backend-test', retryMs: 200 }, quiet, async (id, kind, payload, retained) => {
+      if (dbDown) throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
       if (ctxRef) await handleInbound(ctxRef, id, kind, payload, retained);
-    });
+    }, isTransientDbError);
     await bridge.connect();
     await bridge.ensureReady();
 
@@ -154,7 +158,7 @@ describe.skipIf(!hasMosquitto || !hasDb)('e2e com Mosquitto + dynsec', () => {
     const claim = await app.inject({
       method: 'POST',
       url: '/v1/device-api/claim',
-      payload: { device_id: DEVICE, claim_token: JSON.parse(ct.body).claim_token, fw_version: '0.1.0' },
+      payload: claimBody(JSON.parse(ct.body).claim_token),
     });
     expect(claim.statusCode).toBe(200);
     const { device_secret, mqtt_uri } = JSON.parse(claim.body);
@@ -213,7 +217,7 @@ describe.skipIf(!hasMosquitto || !hasDb)('e2e com Mosquitto + dynsec', () => {
     const claim2 = await app.inject({
       method: 'POST',
       url: '/v1/device-api/claim',
-      payload: { device_id: DEVICE, claim_token: JSON.parse(ct2.body).claim_token, fw_version: '0.1.0' },
+      payload: claimBody(JSON.parse(ct2.body).claim_token),
     });
     expect(claim2.statusCode).toBe(200);
     dev.end(true);
@@ -221,9 +225,36 @@ describe.skipIf(!hasMosquitto || !hasDb)('e2e com Mosquitto + dynsec', () => {
     const dev2 = await connectDevice(url, DEVICE, JSON.parse(claim2.body).device_secret);
     dev2.end(true);
 
+    // Banco fora do ar: a leitura não é confirmada ao broker e entra quando ele volta.
+    dbDown = true;
+    const dev3 = await connectDevice(url, DEVICE, JSON.parse(claim2.body).device_secret);
+    await dev3.publishAsync(`v1/devices/${DEVICE}/telemetry`, JSON.stringify(telemetry({ timestamp: now + 1, seq: 77 })), { qos: 1 });
+    await dev3.publishAsync(`v1/devices/${DEVICE}/telemetry`, JSON.stringify(telemetry({ timestamp: now + 2, seq: 78 })), { qos: 1 });
+    await sleep(600);
+    const seqs = async () => (await ctx.db.query('SELECT seq FROM telemetry WHERE seq >= 77 ORDER BY received_at, seq')).rows.map((r) => r.seq);
+    expect(await seqs()).toEqual([]);
+    dbDown = false;
+    await waitFor(async () => (await seqs()).length === 2, 10_000);
+    expect(await seqs()).toEqual([77, 78]);
+    dev3.end(true);
+
     // Desvincular revoga a credencial.
     const del = await app.inject({ method: 'DELETE', url: `/v1/devices/${DEVICE}`, headers: { authorization: `Bearer ${access}` } });
     expect(del.statusCode).toBe(204);
     await expect(connectDevice(url, DEVICE, JSON.parse(claim2.body).device_secret)).rejects.toThrow();
-  }, 20_000);
+
+    // Broker cai: o vínculo falha com 503, sem consumir o token nem derrubar o processo.
+    const ct3 = await app.inject({ method: 'POST', url: '/v1/devices/claim-tokens', headers: { authorization: `Bearer ${access}` } });
+    expect((await app.inject({ method: 'GET', url: '/healthz' })).statusCode).toBe(200);
+    proc.kill('SIGKILL');
+    await waitFor(async () => !bridge.isConnected());
+    const down = await app.inject({ method: 'POST', url: '/v1/device-api/claim', payload: claimBody(JSON.parse(ct3.body).claim_token) });
+    expect(down.statusCode).toBe(503);
+    expect(JSON.parse(down.body).error).toBe('BROKER_UNAVAILABLE');
+    expect((await ctx.db.query('SELECT 1 FROM claim_tokens WHERE used_at IS NULL')).rowCount).toBe(1);
+    expect((await ctx.db.query('SELECT 1 FROM devices')).rowCount).toBe(0);
+    const health = await app.inject({ method: 'GET', url: '/healthz' });
+    expect(health.statusCode).toBe(503);
+    expect(JSON.parse(health.body)).toEqual({ ok: false, db: true, mqtt: false });
+  }, 40_000);
 });

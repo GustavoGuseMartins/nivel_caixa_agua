@@ -6,12 +6,14 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { claimProof } from '../src/auth/claimProof.js';
 import { buildApp } from '../src/app.js';
 import { MemoryBroker } from '../src/broker/port.js';
 import type { AppConfig } from '../src/config.js';
 import { migrate } from '../src/db/migrate.js';
 import { createPool, type Db } from '../src/db/pool.js';
 import { MemoryPushSender } from '../src/push/sender.js';
+import { registerIdentity } from '../src/services/identities.js';
 
 export const TEST_DB_URL = process.env.DATABASE_URL_TEST ?? process.env.DATABASE_URL;
 export const hasDb = Boolean(TEST_DB_URL);
@@ -46,7 +48,8 @@ export async function getDb(): Promise<Db> {
 
 export async function resetDb(db: Db): Promise<void> {
   await db.query(`TRUNCATE users, refresh_tokens, push_tokens, claim_tokens, devices, device_configs,
-    telemetry, alert_state, alerts, firmware_releases CASCADE`);
+    telemetry, alert_state, alerts, firmware_releases, device_identities CASCADE`);
+  await registerIdentity(db, DEVICE, CLAIM_KEY);
 }
 
 export async function closeDb(): Promise<void> {
@@ -82,6 +85,18 @@ export async function makeApp(over: Partial<AppConfig> = {}) {
 }
 
 export const DEVICE = 'esp32c3_a0b1c2d3e4f5';
+/** Chave de fábrica do DEVICE (bytes 0 a 31, a mesma do vetor de teste do contrato). */
+export const CLAIM_KEY = Buffer.from(Array.from({ length: 32 }, (_, i) => i));
+
+/** Corpo do claim como o firmware envia. */
+export function claimBody(claimToken: string, deviceId = DEVICE, key = CLAIM_KEY) {
+  return {
+    device_id: deviceId,
+    claim_token: claimToken,
+    fw_version: '0.1.0',
+    proof: claimProof(key, deviceId, claimToken),
+  };
+}
 
 export function telemetry(over: Record<string, unknown> = {}) {
   return {

@@ -6,8 +6,9 @@
  *    publicar em tópico alheio; isto barra payload forjado/corrompido);
  *  - só dispositivos vinculados;
  *  - reentregas QoS 1 são descartadas pelo índice único (sem alerta duplo);
- *  - leituras atrasadas (buffer offline) entram no histórico, mas não
- *    reavaliam alertas nem sobrescrevem a "última leitura".
+ *  - leituras fora de ordem entram no histórico, mas não reavaliam alertas
+ *    nem sobrescrevem a "última leitura"; as em ordem, mas velhas (buffer
+ *    offline), seguem a regra de leitura velha de domain/alerts.ts.
  */
 import {
   deviceSeen,
@@ -183,6 +184,7 @@ export async function ingestTelemetry(
         state,
         { ts, sensorStatus, levelPct: level },
         settingsFromConfig(dev.config),
+        now,
       );
       state = out.state;
       events = out.events;
@@ -284,13 +286,14 @@ async function touch(ctx: Ctx, deviceId: string): Promise<void> {
 
 /**
  * Job periódico: dispositivos silenciosos há mais de offlineAfterMin geram
- * DEVICE_OFFLINE (uma vez por episódio).
+ * DEVICE_OFFLINE (uma vez por episódio). Desligado pelo botão ("shutdown")
+ * não conta: foi o usuário.
  */
 export async function checkOfflineDevices(ctx: Ctx): Promise<number> {
   const cutoff = new Date(ctx.now() - ctx.config.offlineAfterMin * 60_000);
   const r = await ctx.db.query<{ device_id: string }>(
     `SELECT d.device_id FROM devices d LEFT JOIN alert_state s USING (device_id)
-     WHERE d.owner_id IS NOT NULL AND d.last_seen_at < $1
+     WHERE d.owner_id IS NOT NULL AND d.last_seen_at < $1 AND d.connection_state <> 'shutdown'
        AND coalesce(s.state #>> '{offline,alerted}', 'false') <> 'true'`,
     [cutoff],
   );
@@ -298,7 +301,8 @@ export async function checkOfflineDevices(ctx: Ctx): Promise<number> {
   for (const { device_id } of r.rows) {
     const alerts = await withTx(ctx.db, async (c) => {
       const d = await c.query<{ name: string; last_seen_at: Date | null }>(
-        'SELECT name, last_seen_at FROM devices WHERE device_id = $1 FOR UPDATE',
+        `SELECT name, last_seen_at FROM devices
+         WHERE device_id = $1 AND connection_state <> 'shutdown' FOR UPDATE`,
         [device_id],
       );
       const dev = d.rows[0];

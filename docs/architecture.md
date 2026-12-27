@@ -86,7 +86,7 @@ em 500 rajadas.
 | nvs_keys | 0x1A000 | 4 KB | Reserva para a criptografia da NVS (não usada) |
 | ota_0 / ota_1 | 0x20000 / 0x200000 | 1,875 MB cada | Imagens A/B com rollback |
 | coredump | 0x3E0000 | 64 KB | Crash dump enviado à nuvem no boot seguinte |
-| fctry | 0x3F0000 | 64 KB | Dados de fábrica (PoP do BLE, número de série) |
+| fctry | 0x3F0000 | 64 KB | Dados de fábrica (PoP do BLE, chave da prova de posse) |
 
 A tabela não fica no 0x8000 padrão porque, com Secure Boot e criptografia de
 flash, o bootloader não cabe em 32 KB. Mudar isso em campo exigiria regravar
@@ -206,10 +206,10 @@ esp-coredump info_corefile --core-format raw -c coredump.bin monitor_nivel.elf
 | `src/broker` | Porta `BrokerPort` (memória nos testes, mqtt.js em produção) e administração do dynsec. |
 | `src/push` | `PushSender`: FCM (firebase-admin) em produção, log em desenvolvimento. |
 | `src/routes` | HTTP (Fastify), conforme `contracts/openapi.yaml`. |
-| `src/cli` | `mqtt-init` (cria o `dynamic-security.json` inicial) e `publish-firmware`. |
+| `src/cli` | `mqtt-init` (cria o `dynamic-security.json` inicial), `publish-firmware`, `withdraw-firmware`, `register-device` e `release-device`. |
 | `deploy/` | Docker Compose da VPS: TimescaleDB, Mosquitto (TLS 8883), API, Caddy (HTTPS automático). |
 
-Um único processo (HTTP + ponte MQTT + job de offline a cada 60 s). Para
+Um único processo (HTTP + ponte MQTT + job a cada 60 s: offline e reenvio de config). Para
 mais de uma instância, o job e a assinatura MQTT precisariam de *leader
 election* ou *shared subscriptions*; não é necessário na V0.
 
@@ -239,9 +239,26 @@ election* ou *shared subscriptions*; não é necessário na V0.
    consome o token, cria/atualiza o dispositivo, cria a config padrão e a
    credencial MQTT. Se o broker falhar, nada é gravado e o token continua
    válido para o firmware tentar de novo.
-3. Se o dono mudou, telemetria, alertas e config do dono anterior são
-   apagados; a config volta ao padrão com `config_version` maior, para o
-   firmware aplicar.
+3. O pedido leva a **prova de posse**: HMAC-SHA256 do `device_id` e do token
+   com a chave de 32 bytes gravada de fábrica no aparelho (`fctry`) e
+   registrada no backend (`device_identities`). O MAC é público e não basta.
+   Aparelho não registrado e prova errada respondem igual (403).
+4. Um aparelho vinculado a outra conta **nunca** é transferido (409), nem com
+   prova válida: o dono atual desvincula no app, o que apaga o histórico. Se
+   ele não puder (imóvel vendido, conta perdida), o suporte usa
+   `npm run device:release`.
+5. O mesmo aparelho pode repetir o pedido com o mesmo token se a resposta se
+   perder; recebe um segredo novo e o histórico fica.
+
+**Por que HMAC e não a chave no pedido:** o `api_base` pode ser trocado por
+quem tem o PoP da etiqueta. Um servidor falso receberia só uma prova de um
+token, não a chave. O custo é o backend guardar a chave em claro: vazamento do
+banco expõe as chaves, mas não permite tomar aparelhos já vinculados.
+
+**Fábrica:** `npm run device:register -- <device_id> --out fctry.csv` gera
+chave e PoP, registra a chave e grava a entrada do `nvs_partition_gen.py`.
+Numa placa de desenvolvimento, o firmware gera a chave, mostra no console, e
+ela é registrada com `--key`.
 
 ### Ingestão
 - `device_id` do payload deve ser igual ao do tópico; só aparelhos
@@ -252,8 +269,14 @@ election* ou *shared subscriptions*; não é necessário na V0.
   o valor do aparelho fica em `device_level_pct`.
 - Reentregas QoS 1 são descartadas pelo índice único
   `(device_id, ts, boot_count, seq)` e não disparam alerta de novo.
-- Leituras atrasadas (buffer offline do firmware) entram no histórico mas
-  não reavaliam alertas nem sobrescrevem a "última leitura".
+- Leituras fora de ordem entram no histórico mas não reavaliam alertas nem
+  sobrescrevem a "última leitura". As do buffer offline chegam em ordem e
+  seguem a regra de leitura velha (ver "Alertas").
+- A mensagem só é confirmada ao broker (PUBACK) depois de gravada. Se o banco
+  estiver fora do ar, o backend refaz a conexão até conseguir, e as mensagens
+  esperam na sessão persistente (até 10 mil). Mensagem defeituosa é
+  registrada no log e confirmada, para não travar a fila. Por isso há duas
+  conexões MQTT: uma só para receber e outra para publicar e administrar.
 - Status retido recebido quando o backend (re)assina atualiza o estado da
   conexão, mas não conta como "visto agora".
 
@@ -265,11 +288,16 @@ declara inválidos são apagados.
 
 | Alerta | Regra |
 |---|---|
-| `LOW_LEVEL` | nível ≤ limite; rearma só em nível ≥ limite + histerese; no máximo 1 por hora. |
+| `LOW_LEVEL` | nível ≤ limite; rearma só em nível ≥ limite + histerese; no máximo 1 por hora. Dentro desse intervalo o alerta fica pendente e sai na primeira leitura baixa depois dele. |
 | `SENSOR_FAILURE` | 3 leituras não-OK seguidas; 1 por episódio. Falha **nunca** vira nível 0 %. |
 | `ABNORMAL_DROP` | *Alerta de queda anormal de nível*: na janela noturna, no fuso do usuário (pode cruzar a meia-noite), pico da noite − nível atual ≥ limiar (padrão 6 pontos) **sustentado por 30 min**; 1 por noite; leituras não-OK ignoradas. Uma descarga que a boia repõe em minutos não dispara. |
-| `DEVICE_OFFLINE` | sem mensagens há mais de 60 min (job); o *Last Will* só atualiza o estado na tela. 1 por episódio. |
+| `DEVICE_OFFLINE` | sem mensagens há mais de 60 min (job), exceto se o aparelho foi desligado pelo botão; o *Last Will* só atualiza o estado na tela. 1 por episódio. |
 | `DEVICE_BACK_ONLINE` | primeira mensagem depois de um `DEVICE_OFFLINE`. |
+
+**Leitura velha** (mais de 15 min, vinda do buffer offline): atualiza o
+estado, mas nível baixo e falha de sensor só alertam quando uma leitura atual
+confirmar. A queda noturna alerta mesmo atrasada, registrada com o horário da
+leitura.
 
 Regra de UX: o texto fala em "queda anormal de nível" e "consumo fora do
 padrão" e não promete detectar vazamento (com a boia aberta, a reposição
@@ -280,7 +308,8 @@ mascara vazamentos pequenos).
   lida; se outro aparelho salvou antes, responde 409. O backend grava
   versão + 1 e publica **retido** em `v1/devices/{id}/config`. O ack do
   firmware (`config/ack`) é registrado e exibido no app
-  (`config_acked_version`, `config_error`).
+  (`config_acked_version`, `config_error`). Se o broker falhar na
+  publicação, `published_version` fica para trás e o job de 60 s reenvia.
 - `POST /commands` (`reboot`, `measure_now`, `ota_check`) responde 409 se o
   aparelho estiver offline: sem sessão persistente o comando se perderia,
   ou chegaria horas depois.
@@ -292,12 +321,17 @@ maior que a partição, copia como `monitor_nivel-<versão>.bin` e registra
 SHA-256 e tamanho. O canal beta recebe também releases estáveis mais
 novas. O Caddy serve os binários com cache imutável.
 
+`npm run firmware:withdraw -- <versão> <canal>` retira uma versão ruim: ela
+deixa de ser oferecida e o número não pode ser reutilizado. Aparelhos que já
+a instalaram ficam nela até sair uma versão maior. Não há rota HTTP para
+publicar: o `ADMIN_TOKEN` só dá acesso aos coredumps.
+
 ## 6. Pendências do backend
 
 | Item | Situação |
 |---|---|
 | Deploy real na VPS | Compose, `mosquitto.conf` (validado com TLS localmente) e Caddyfile prontos; não foram executados com Docker (sem daemon no ambiente de desenvolvimento). |
-| Renovação do certificado MQTT | O entrypoint do Mosquitto copia o certificado do Caddy e reinicia o broker quando ele muda (verifica a cada hora); os aparelhos reconectam com backoff. |
+| Renovação do certificado MQTT | O entrypoint do Mosquitto copia o certificado do Caddy e reinicia o broker quando ele muda (verifica a cada 10 s, junto com a saúde do processo); os aparelhos reconectam com backoff. |
 | Recuperação de senha / verificação de e-mail | Não implementado (precisa de provedor de e-mail). |
 | Exclusão de conta (LGPD) | Não implementado. |
 | Agregados contínuos do Timescale | Adiados: com compressão, o volume da V0 não exige. A consulta usa `date_bin` no fuso do usuário. |

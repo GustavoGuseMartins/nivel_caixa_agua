@@ -3,10 +3,18 @@
 #   docker compose up -d
 name: nivel
 
+# Sem limite, os logs do Docker crescem até encher o disco.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
 services:
   db:
     image: timescale/timescaledb:latest-pg16
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_DB: nivel
       POSTGRES_USER: nivel
@@ -21,6 +29,7 @@ services:
   mosquitto:
     image: eclipse-mosquitto:2
     restart: unless-stopped
+    logging: *logging
     ports:
       - "8883:8883" # dispositivos (TLS). A porta 1883 fica só na rede interna.
     volumes:
@@ -32,6 +41,12 @@ services:
     environment:
       MQTT_DOMAIN: ${MQTT_DOMAIN:?defina MQTT_DOMAIN}
     entrypoint: ["/bin/sh", "/mosquitto/config/entrypoint.sh"]
+    healthcheck:
+      # Porta 8883 (0x22B3) em LISTEN: não precisa de credencial.
+      test: ["CMD-SHELL", "cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | grep -q ':22B3 [0-9A-F]*:0000 0A'"]
+      interval: 30s
+      retries: 3
+      start_period: 5m # espera o certificado do Caddy no primeiro start
     depends_on:
       caddy:
         condition: service_started
@@ -41,6 +56,7 @@ services:
       context: ../../..
       dockerfile: software/backend/Dockerfile
     restart: unless-stopped
+    logging: *logging
     environment:
       PORT: "3000"
       PUBLIC_BASE_URL: https://${API_DOMAIN}
@@ -55,15 +71,49 @@ services:
     volumes:
       - firmware:/data/firmware
       - ./secrets:/secrets:ro
+    healthcheck:
+      # /healthz confere o banco e o broker.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 1m
     depends_on:
       db:
         condition: service_healthy
       mosquitto:
         condition: service_started
 
+  # Cópia diária do banco e das credenciais do broker em ./backups. Isso não
+  # protege da perda da VPS: copie a pasta para fora (ver README, "Backup").
+  backup:
+    image: timescale/timescaledb:latest-pg16
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      PGHOST: db
+      PGUSER: nivel
+      PGDATABASE: nivel
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./backup:/scripts:ro
+      - ./backups:/backups
+      - mosquitto-data:/mosquitto:ro
+    entrypoint: ["/bin/sh", "/scripts/backup.sh", "loop"]
+    healthcheck:
+      # Falha se o último backup completo tiver mais de 26 h.
+      test: ["CMD-SHELL", "find /backups -maxdepth 2 -name OK -mmin -1560 | grep -q ."]
+      interval: 10m
+      start_period: 10m
+    depends_on:
+      db:
+        condition: service_healthy
+
   caddy:
     image: caddy:2
     restart: unless-stopped
+    logging: *logging
     ports:
       - "80:80"
       - "443:443"
