@@ -35,6 +35,14 @@ export class PopRejectedError extends Error {
   }
 }
 
+/** A busca falhou de fato (diferente de não haver monitor por perto). */
+export class SearchFailedError extends Error {
+  constructor(reason: string) {
+    super(`Não foi possível procurar monitores (${reason}). Desligue e ligue o Bluetooth do celular e tente de novo.`);
+    this.name = 'SearchFailedError';
+  }
+}
+
 export async function ensureBlePermissions(): Promise<void> {
   if (Platform.OS === 'android') {
     const perms =
@@ -49,16 +57,30 @@ export async function ensureBlePermissions(): Promise<void> {
   if (state === ESPBluetoothState.unauthorized) throw new PermissionDeniedError();
 }
 
-/** Monitores em modo de pareamento por perto (nome NIVEL-XXXX). */
+/** O que as bibliotecas nativas respondem quando a busca termina sem achar nada. */
+const NOTHING_FOUND = /not found|no .*(device|peripheral)/i;
+
+/** Monitores em modo de pareamento por perto (nome NIVEL-XXXX); [] se não há nenhum. */
 export async function searchDevices(): Promise<string[]> {
   try {
     const list = await ESPProvisionManager.searchESPDevices(DEVICE_NAME_PREFIX, ESPTransport.ble, ESPSecurity.secure2);
     return [...new Set(list.map((d) => d.name))].sort();
   } catch (err) {
-    if ((err as { code?: string }).code === ESP_BLUETOOTH_DISABLED_ERROR) throw new BluetoothOffError();
-    // A lib rejeita quando não acha nada.
-    return [];
+    const { code, message = '' } = err as { code?: string; message?: string };
+    if (code === ESP_BLUETOOTH_DISABLED_ERROR) throw new BluetoothOffError();
+    if (/permission/i.test(message)) throw new PermissionDeniedError();
+    if (NOTHING_FOUND.test(message)) return [];
+    throw new SearchFailedError(message || 'erro desconhecido');
   }
+}
+
+/** Texto para quando a busca termina sem nenhum monitor. */
+export function nothingFoundMessage(): string {
+  const base = 'Nenhum monitor em modo de pareamento por perto. Segure o botão dele por 3 s até o LED piscar rápido e tente de novo.';
+  // Até o Android 11 a busca BLE volta vazia, sem erro, com a localização desligada.
+  return Platform.OS === 'android' && Number(Platform.Version) < 31
+    ? `${base} Neste celular, a localização também precisa estar ligada.`
+    : base;
 }
 
 class EspProvDevice implements ProvDevice {

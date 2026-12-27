@@ -4,9 +4,12 @@ import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 
 import { colors, space } from '@/components/theme';
+import { TankDiagram } from '@/components/TankDiagram';
 import { Banner, Button, Card, Field, Loading, P, Screen, Segmented, Toggle } from '@/components/ui';
 import type { DeviceConfig } from '@/lib/api/types';
-import { ABNORMAL_DROP_HELP, fromForm, toForm, type ConfigForm, type FormErrors, type GeometryType } from '@/lib/configForm';
+import { ABNORMAL_DROP_HELP, fromForm, mergeForm, toForm, type ConfigForm, type FormErrors, type GeometryType } from '@/lib/configForm';
+import { parseCmToMm } from '@/lib/format';
+import { clearPendingSetup, pendingSetupQueryKey } from '@/lib/pendingSetup';
 import { errorMessage, useSession } from '@/lib/session';
 
 const GEOMETRIES: Array<{ key: GeometryType; label: string }> = [
@@ -23,13 +26,20 @@ export default function ConfigScreen() {
   const q = useQuery({ queryKey: ['config', id], queryFn: () => api.getConfig(id) });
   const dev = useQuery({ queryKey: ['device', id], queryFn: () => api.getDevice(id) });
 
+  // Config de onde o formulário partiu. Não é q.data: ela pode ser atualizada em
+  // segundo plano, e salvar com a versão nova e os campos velhos apagaria a
+  // mudança feita por outro celular sem o servidor acusar conflito.
+  const [base, setBase] = useState<DeviceConfig | null>(null);
   const [form, setForm] = useState<ConfigForm | null>(null);
   const [name, setName] = useState('');
   const [errors, setErrors] = useState<FormErrors>({});
   const [banner, setBanner] = useState<string | null>(null);
 
   useEffect(() => {
-    if (q.data && !form) setForm(toForm(q.data));
+    if (q.data && !form) {
+      setBase(q.data);
+      setForm(toForm(q.data));
+    }
   }, [q.data, form]);
   useEffect(() => {
     if (dev.data && !name) setName(dev.data.name);
@@ -42,6 +52,9 @@ export default function ConfigScreen() {
     },
     onSuccess: async (saved) => {
       qc.setQueryData(['config', id], saved);
+      // As medidas salvas aqui substituem as que ficaram pendentes do pareamento.
+      await clearPendingSetup(id);
+      await qc.invalidateQueries({ queryKey: pendingSetupQueryKey(id) });
       await qc.invalidateQueries({ queryKey: ['device', id] });
       await qc.invalidateQueries({ queryKey: ['devices'] });
       router.back();
@@ -49,26 +62,28 @@ export default function ConfigScreen() {
     onError: async (err) => {
       setBanner(errorMessage(err));
       if ((err as { status?: number }).status === 409) {
-        // Outro aparelho salvou antes: recarrega a versão atual no formulário.
-        const fresh = await q.refetch();
-        if (fresh.data) setForm(toForm(fresh.data));
+        const fresh = (await q.refetch()).data;
+        if (fresh && base && form) {
+          setForm(mergeForm(base, form, fresh));
+          setBase(fresh);
+        }
       }
     },
   });
 
-  if (q.isLoading || !form) return q.error ? <Banner>{errorMessage(q.error)}</Banner> : <Loading />;
+  if (q.isLoading || !form || !base) return q.error ? <Banner>{errorMessage(q.error)}</Banner> : <Loading />;
 
   const set = <K extends keyof ConfigForm>(k: K) => (v: ConfigForm[K]) => setForm({ ...form, [k]: v });
   const numProps = (k: keyof ConfigForm) => ({
     value: form[k] as string,
     onChangeText: set(k) as (v: string) => void,
-    keyboardType: 'number-pad' as const,
+    keyboardType: 'decimal-pad' as const,
     error: errors[k],
   });
 
   const submit = () => {
     setBanner(null);
-    const r = fromForm(q.data!, form);
+    const r = fromForm(base, form);
     setErrors(r.errors);
     if (r.config) save.mutate(r.config);
     else setBanner('Corrija os campos destacados.');
@@ -82,8 +97,9 @@ export default function ConfigScreen() {
       <Card>
         <Text style={{ fontWeight: '600', fontSize: 16, marginBottom: space.sm }}>Medidas da caixa</Text>
         <P muted style={{ marginBottom: space.md }}>Distâncias medidas da face do sensor até a água.</P>
-        <Field label="Caixa vazia (mm) — até o fundo" {...numProps('d_empty_mm')} />
-        <Field label="Caixa cheia (mm) — até o nível máximo" {...numProps('d_full_mm')} />
+        <TankDiagram emptyMm={parseCmToMm(form.d_empty_cm)} fullMm={parseCmToMm(form.d_full_cm)} />
+        <Field label="Caixa vazia (cm) — até o fundo" {...numProps('d_empty_cm')} />
+        <Field label="Caixa cheia (cm) — até o nível máximo" {...numProps('d_full_cm')} />
       </Card>
 
       <Card>
@@ -92,11 +108,11 @@ export default function ConfigScreen() {
         {form.geometry !== 'none' && (
           <>
             <Field
-              label={form.geometry === 'rectangular' ? 'Largura (mm)' : form.geometry === 'frustum' ? 'Diâmetro do fundo (mm)' : 'Diâmetro (mm)'}
-              {...numProps('a_mm')}
+              label={form.geometry === 'rectangular' ? 'Largura (cm)' : form.geometry === 'frustum' ? 'Diâmetro do fundo (cm)' : 'Diâmetro (cm)'}
+              {...numProps('a_cm')}
             />
             {form.geometry !== 'cylinder' && (
-              <Field label={form.geometry === 'rectangular' ? 'Comprimento (mm)' : 'Diâmetro no nível cheio (mm)'} {...numProps('b_mm')} />
+              <Field label={form.geometry === 'rectangular' ? 'Comprimento (cm)' : 'Diâmetro no nível cheio (cm)'} {...numProps('b_cm')} />
             )}
             <Field label="Capacidade de catálogo (L, opcional)" {...numProps('nominal_liters')} />
           </>

@@ -32,7 +32,8 @@ Push via FCM.
 6. **Vínculo:** pede um claim token, envia `claim` e as credenciais e
    consulta `status` até `CLOUD_BOUND`. Se o claim for rejeitado, tenta mais
    uma vez com um token novo. Depois espera o aparelho aparecer na API,
-   renomeia e grava a calibração (`PUT /config`).
+   renomeia e grava a calibração (`PUT /config`). Se essa última parte falhar,
+   as medidas ficam guardadas no celular e o app avisa até elas serem salvas.
 
 A lógica do fluxo fica em `src/lib/onboarding/flow.ts` e não depende da
 biblioteca BLE. Por isso é testada contra um aparelho simulado.
@@ -53,6 +54,13 @@ O formato é o da Espressif, compatível com os apps oficiais:
 | `GOOGLE_SERVICES_JSON` | Caminho do `google-services.json` (padrão `./google-services.json`) |
 | `GOOGLE_SERVICE_INFO_PLIST` | Caminho do `GoogleService-Info.plist` (padrão `./GoogleService-Info.plist`) |
 | `ANDROID_PACKAGE`, `IOS_BUNDLE_ID` | Identificadores do app (padrão `com.example.nivel`; troque antes de publicar) |
+
+No Android, o canal `alerts` e a permissão do Android 13+ usam o
+`expo-notifications`, que fica fora do build do iOS (`expo.autolinking` no
+`package.json`) para não disputar as notificações com o Firebase. No iOS, a
+permissão de push (`aps-environment`) entra quando existe o
+`GoogleService-Info.plist`; o identificador do app também precisa ter Push
+Notifications ativado na conta da Apple.
 
 O Firebase é **opcional**: sem os arquivos, o app compila sem os plugins do
 Firebase e só não recebe push. Os arquivos ficam fora do git.
@@ -81,6 +89,8 @@ npm run typecheck && npm test
 
 - `test/client.test.ts`: cliente da API (refresh único em 401, perda de sessão, erros).
 - `test/flow.test.ts`: onboarding contra um aparelho BLE simulado que segue o firmware.
+- `test/native.test.ts`: permissões do Android, erros da busca BLE e notificações.
+- `test/pairing.test.tsx`: assistente de pareamento na tela, com a internet caindo após o vínculo.
 - `test/lib.test.ts`: formatação, gráfico e formulário de configuração.
 - `test/app.test.tsx`: navegação real (expo-router) do login até a lista, com `fetch` simulado.
 

@@ -11,8 +11,22 @@ export function formatLiters(v: number | null | undefined): string {
   return typeof v === 'number' && Number.isFinite(v) ? `${nf0.format(v)} L` : '—';
 }
 
-export function formatMm(v: number): string {
-  return `${nf0.format(v)} mm`;
+const nf1 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1, useGrouping: false });
+
+/** O contrato usa mm; na tela tudo é em cm, com até uma casa. */
+export function formatCm(mm: number): string {
+  return `${nf1.format(mm / 10)} cm`;
+}
+
+/** Texto para um campo em cm ("41,3"). */
+export function mmToCmText(mm: number | null | undefined): string {
+  return typeof mm === 'number' && Number.isFinite(mm) ? nf1.format(mm / 10) : '';
+}
+
+/** Campo em cm ("41,3" ou "41.3") para mm inteiros; NaN se não for um número. */
+export function parseCmToMm(text: string): number {
+  const t = text.trim().replace(',', '.');
+  return /^\d+(\.\d*)?$/.test(t) ? Math.round(Number(t) * 10) : NaN;
 }
 
 /** "agora", "há 5 min", "há 3 h", "há 2 dias". */
@@ -61,6 +75,17 @@ export function deviceHealth(d: DeviceSummary, lowThresholdPct?: number): { labe
     return { label: 'Nível baixo', tone: 'warn' };
   }
   return { label: `Atualizado ${timeAgo(d.last_reading_at)}`, tone: 'ok' };
+}
+
+const STALE_READING_MS = 60 * 60_000;
+
+/**
+ * A última leitura não representa mais o nível de agora: o monitor está sem
+ * conexão ou faz mais de 1 h que não envia (o envio normal é de 5 a 15 min).
+ */
+export function readingIsStale(d: DeviceSummary, now = Date.now()): boolean {
+  if (d.level_pct === null) return false;
+  return !d.online || !d.last_reading_at || now - Date.parse(d.last_reading_at) > STALE_READING_MS;
 }
 
 /** Configuração alterada no app e ainda não confirmada pelo aparelho. */

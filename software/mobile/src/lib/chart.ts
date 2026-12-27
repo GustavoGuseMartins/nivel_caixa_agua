@@ -1,7 +1,8 @@
 /**
  * Geometria do gráfico de nível (SVG): linha do nível médio e faixa
- * mínimo–máximo. Pontos sem leitura (falha do sensor) quebram a linha em
- * vez de ligar os vizinhos ou cair para 0 %.
+ * mínimo–máximo. Pontos sem leitura (falha do sensor) e períodos sem dados
+ * (monitor desligado ou sem rede) quebram a linha em vez de ligar os vizinhos
+ * ou cair para 0 %.
  */
 import type { Resolution, TelemetryPoint } from './api/types';
 
@@ -10,6 +11,8 @@ export interface ChartBox {
   height: number;
   padTop?: number;
   padBottom?: number;
+  /** Pontos mais distantes que isto não são ligados. */
+  maxGapMs?: number;
 }
 
 export interface ChartGeometry {
@@ -35,6 +38,11 @@ export function chartGeometry(points: TelemetryPoint[], from: number, to: number
       if (cur.length) segments.push(cur);
       cur = [];
     } else {
+      const prev = cur[cur.length - 1];
+      if (prev && box.maxGapMs !== undefined && Date.parse(p.t) - Date.parse(prev.t) > box.maxGapMs) {
+        segments.push(cur);
+        cur = [];
+      }
       cur.push(p);
     }
   }
@@ -61,8 +69,12 @@ export function chartGeometry(points: TelemetryPoint[], from: number, to: number
 
 export type RangeKey = '24h' | '7d' | '30d';
 
-export const RANGES: Record<RangeKey, { label: string; ms: number; resolution: Resolution }> = {
-  '24h': { label: '24 h', ms: 24 * 3600_000, resolution: '15m' },
-  '7d': { label: '7 dias', ms: 7 * 86400_000, resolution: '1h' },
-  '30d': { label: '30 dias', ms: 30 * 86400_000, resolution: '1d' },
+/**
+ * gapMs: a partir de quanto tempo sem dados a linha quebra. Em 24 h a folga é
+ * maior porque o envio pode ser a cada 15 min e pular um intervalo é normal.
+ */
+export const RANGES: Record<RangeKey, { label: string; ms: number; resolution: Resolution; gapMs: number }> = {
+  '24h': { label: '24 h', ms: 24 * 3600_000, resolution: '15m', gapMs: 40 * 60_000 },
+  '7d': { label: '7 dias', ms: 7 * 86400_000, resolution: '1h', gapMs: 90 * 60_000 },
+  '30d': { label: '30 dias', ms: 30 * 86400_000, resolution: '1d', gapMs: 36 * 3600_000 },
 };

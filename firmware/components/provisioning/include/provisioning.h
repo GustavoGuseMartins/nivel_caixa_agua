@@ -2,7 +2,7 @@
  * Provisionamento via BLE (docs/ble_protocol.md).
  *
  * Usa o wifi_provisioning do ESP-IDF com Security 2 (SRP6a + PoP) e
- * endpoints customizados: dev-info, calib, claim, status.
+ * endpoints customizados: dev-info, calib, claim, status e wifi-reset.
  */
 #ifndef PROVISIONING_H
 #define PROVISIONING_H
@@ -35,17 +35,19 @@ typedef struct {
     /** Calibração recebida e validada; a aplicação persiste. */
     esp_err_t (*on_calibration)(uint16_t d_empty_mm, uint16_t d_full_mm, void *ctx);
     void       *ctx;
-    /** 0 = sem prazo (aparelho nunca configurado). */
+    /** Tempo sem uso até desistir; 0 = sem prazo (aparelho nunca configurado). */
     uint32_t    timeout_s;
     /**
      * Modo de recuperação: só o Wi-Fi pode mudar. Os endpoints calib e claim
-     * não existem; restam os padrões (prov-scan, prov-config), dev-info e status.
+     * não existem; restam os padrões (prov-scan, prov-config), dev-info, status e
+     * wifi-reset.
      */
     bool        recovery;
 } prov_config_t;
 
 /**
  * Bloqueia até o onboarding terminar (CLOUD_BOUND) ou o prazo expirar.
+ * Sem sucesso, a rede Wi-Fi anterior volta no próximo boot.
  * @return ESP_OK: concluído (reiniciar em modo normal);
  *         ESP_ERR_TIMEOUT: prazo expirou sem concluir.
  */

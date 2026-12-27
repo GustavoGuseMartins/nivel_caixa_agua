@@ -46,13 +46,13 @@ especificação original (`software_monitor_nivel_v0.md`) e as questões em aber
 | Componente | Conteúdo | Depende de hardware? |
 |---|---|---|
 | `components/signal_processing` | Rajada (faixa → mediana → outliers → média aparada), Kalman/EMA, nível %, volume, eventos locais | **Não** (C99, testado em host) |
-| `components/app_core` | Máquina de estados do botão, agendador de envio (banda morta/heartbeat), backoff, JSON da telemetria, parser da config remota, semver | **Não** (testado em host) |
+| `components/app_core` | Máquina de estados do botão, agendador de envio (banda morta/heartbeat), backoff, JSON da telemetria, parser da config remota, semver, estado do pareamento (`prov_fsm`) | **Não** (testado em host) |
 | `components/a02yyuw` | Parser do frame (portátil) + driver UART ESP-IDF | Só o driver |
 | `components/board_io` | LED (padrões por `esp_timer`) e leitura do botão | Sim |
-| `components/storage` | NVS: config, credenciais, modo de boot, PoP (`fctry`) | Sim |
+| `components/storage` | NVS: config, credenciais, modo de boot, PoP e chave da prova de posse (`fctry`) | Sim |
 | `components/connectivity` | Wi-Fi + SNTP com backoff, MQTT/TLS com LWT, claim HTTPS | Sim |
 | `components/ota` | OTA HTTPS com SHA-256 e watchdog de rollback | Sim |
-| `components/provisioning` | BLE Security 2 + endpoints `dev-info`/`calib`/`claim`/`status` | Sim |
+| `components/provisioning` | BLE Security 2 + endpoints `dev-info`/`calib`/`claim`/`status`/`wifi-reset` | Sim |
 | `main` | Escolha do modo de boot, laço da aplicação, medição, modo bancada | Sim |
 
 O núcleo portátil é o que será reaproveitado na Linha Pro (STM32WL).
@@ -79,12 +79,18 @@ em 500 rajadas.
 ### Partições (4 MB)
 | Nome | Offset | Tamanho | Uso |
 |---|---|---|---|
-| nvs | 0x9000 | 24 KB | Wi-Fi, calibração, credenciais |
-| otadata | 0xF000 | 8 KB | Seleção da imagem OTA |
-| phy_init | 0x11000 | 4 KB | |
+| (tabela) | 0x10000 | 4 KB | `CONFIG_PARTITION_TABLE_OFFSET`; antes dela, 64 KB para o bootloader |
+| nvs | 0x11000 | 24 KB | Wi-Fi, calibração, credenciais |
+| otadata | 0x17000 | 8 KB | Seleção da imagem OTA |
+| phy_init | 0x19000 | 4 KB | |
+| nvs_keys | 0x1A000 | 4 KB | Reserva para a criptografia da NVS (não usada) |
 | ota_0 / ota_1 | 0x20000 / 0x200000 | 1,875 MB cada | Imagens A/B com rollback |
 | coredump | 0x3E0000 | 64 KB | Crash dump enviado à nuvem no boot seguinte |
 | fctry | 0x3F0000 | 64 KB | Dados de fábrica (PoP do BLE, número de série) |
+
+A tabela não fica no 0x8000 padrão porque, com Secure Boot e criptografia de
+flash, o bootloader não cabe em 32 KB. Mudar isso em campo exigiria regravar
+pela USB, então o espaço foi reservado antes do primeiro lote.
 
 Sem partição `factory`. A imagem só é confirmada
 (`esp_ota_mark_app_valid_cancel_rollback`) depois de conectar ao broker;
@@ -122,7 +128,7 @@ contador de erros de checksum na telemetria vão mostrar se isso basta.
 | < 3 s | — | Mede agora |
 | 3–5 s | Pisca 2 Hz | Reinicia em pareamento BLE |
 | 5–10 s | Apagado | Publica `shutdown` e entra em Deep Sleep |
-| ≥ 10 s | Aceso fixo | Reset de fábrica (apaga Wi-Fi, vínculo e config; mantém o PoP) |
+| ≥ 10 s | Aceso fixo | Reset de fábrica (apaga Wi-Fi, vínculo e config; mantém o PoP e a chave) |
 
 | Estado | LED |
 |---|---|
@@ -141,6 +147,9 @@ contador de erros de checksum na telemetria vão mostrar se isso basta.
    anunciado; `esp_ota_end` valida a imagem.
 3. Reinicia; a imagem nova só é confirmada quando conectar ao broker. Sem
    isso em 10 min, volta para a anterior.
+4. A mesma versão é instalada no máximo 3 vezes (contador na NVS). Depois
+   disso o aparelho a recusa e espera outra; assim uma versão ruim não entra
+   em ciclo de baixar, falhar e voltar.
 
 **Assinatura (perfil de produção).** `sdkconfig.signed` liga *signed apps*
 sem Secure Boot em hardware: RSA-3072 no formato do Secure Boot V2, sem
@@ -182,8 +191,8 @@ esp-coredump info_corefile --core-format raw -c coredump.bin monitor_nivel.elf
 |---|---|
 | Testes em hardware | Nada foi gravado em placa. O QEMU do C3 não emula o ADC que o Wi-Fi calibra no boot, então só há testes em host e build. |
 | Chave de assinatura de produção | Perfil e ferramentas prontos (ver "OTA"). Falta gerar a chave, guardá-la com backup fora do repositório e decidir quem assina as releases. Perder a chave = aparelhos assinados nunca mais aceitam OTA. |
-| Secure Boot V2 + Flash Encryption | Não ativado (queima eFuses). Avaliar com placa, junto do processo de fábrica. |
-| Rollback × roteador desligado | Se o Wi-Fi estiver fora do ar justo após um OTA, a imagem volta para a anterior (o servidor oferece de novo depois). Aceitável na V0. |
+| Secure Boot V2 + Flash Encryption | Não ativado (queima eFuses); o espaço na flash já está reservado. Avaliar com placa, junto do processo de fábrica. |
+| Rollback × roteador desligado | Se o Wi-Fi estiver fora do ar justo após um OTA, a imagem volta para a anterior (o servidor oferece de novo depois, até 3 instalações da mesma versão). Aceitável na V0. |
 | Recuperação BLE perde o buffer offline | Ao abrir a janela o aparelho reinicia e perde as leituras ainda não enviadas (até 48). Aceitável: ele já estava sem Wi-Fi há 30 min. |
 
 ## 5. Backend

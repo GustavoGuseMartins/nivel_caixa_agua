@@ -26,6 +26,38 @@ idf.py -p /dev/ttyACM0 flash monitor
 
 Opções em `idf.py menuconfig` → **Monitor de Nivel**.
 
+A tabela de partições fica em `0x10000`. Uma placa gravada com uma versão
+anterior deste firmware (tabela em `0x8000`) precisa de `idf.py erase-flash`
+antes, o que também apaga o PoP e a chave de fábrica.
+
+### Dados de fábrica (`fctry`)
+
+Cada aparelho precisa do PoP da etiqueta e da `claim_key`, a chave que prova ao
+servidor que ele é ele mesmo. O backend gera os dois, registra a chave e
+escreve o CSV (rode em `software/backend`):
+
+```bash
+npm run device:register -- esp32c3_a0b1c2d3e4f5 --out fctry.csv
+```
+
+Depois, com o ambiente do ESP-IDF ativo, gere a imagem e grave só essa partição:
+
+```bash
+python $IDF_PATH/components/nvs_flash/nvs_partition_generator/nvs_partition_gen.py generate fctry.csv fctry.bin 0x10000
+```
+
+```bash
+esptool.py -p /dev/ttyACM0 write_flash 0x3F0000 fctry.bin
+```
+
+O `device_id` é `esp32c3_` seguido do MAC (`esptool.py -p /dev/ttyACM0 read_mac`).
+`fctry.csv` e `fctry.bin` contêm segredos: apague-os depois de gravar.
+
+Numa **placa de desenvolvimento** sem esses dados, o firmware gera os dois no
+primeiro boot e mostra no console o comando que registra a chave
+(`npm run device:register -- <device_id> --key <hex>`). Sem o registro, o
+vínculo falha com `DEVICE_NOT_VERIFIED`.
+
 ### Build assinado (produção)
 
 ```bash

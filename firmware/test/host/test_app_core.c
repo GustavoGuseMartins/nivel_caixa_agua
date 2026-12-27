@@ -302,6 +302,11 @@ static void test_semver(void)
     CHECK(cmp("1.0.0", "0.99.99") == 1);
     CHECK(cmp("1.0.0-beta", "1.0.0") == -1);
     CHECK(cmp("1.0.0-beta.2", "1.0.0-beta.1") == 1);
+    CHECK(cmp("1.0.0-beta.9", "1.0.0-beta.10") == -1);
+    CHECK(cmp("1.0.0-beta.10", "1.0.0-beta.10") == 0);
+    CHECK(cmp("1.0.0-alpha", "1.0.0-alpha.1") == -1);
+    CHECK(cmp("1.0.0-alpha.1", "1.0.0-alpha.beta") == -1);
+    CHECK(cmp("1.0.0-rc.1", "1.0.0-beta.11") == 1);
     CHECK(cmp("v1.2.3", "1.2.3+build.5") == 0);
     CHECK(cmp("1.2", "1.2.0") == 99);
     CHECK(cmp("1.2.x", "1.2.0") == 99);

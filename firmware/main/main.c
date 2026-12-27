@@ -169,6 +169,10 @@ static void seed_dev_credentials(void)
 void app_main(void)
 {
     ESP_ERROR_CHECK(storage_init());
+    char device_id[24];
+    net_device_id(device_id, sizeof(device_id));
+    /* Antes do Wi-Fi: gera segredos com a entropia do bootloader. */
+    ESP_ERROR_CHECK(storage_ensure_factory(device_id));
     uint32_t boot_count = storage_boot_count_increment();
 
     ESP_ERROR_CHECK(led_init(BOARD_GPIO_LED));
@@ -194,10 +198,13 @@ void app_main(void)
     }
     /* Inicializa o Wi-Fi antes de decidir: as credenciais ficam na NVS do esp_wifi. */
     ESP_ERROR_CHECK(net_init(mode == BOOT_MODE_NORMAL));
+    /* Um pareamento que terminou sem sucesso (ou faltou energia no meio) deixou a
+     * cópia da rede que funcionava: ela volta antes de qualquer decisão. */
+    if (net_wifi_restore_backup() != ESP_OK) {
+        ESP_LOGE(TAG, "nao foi possivel restaurar a rede Wi-Fi anterior");
+    }
     bool configured = net_has_wifi_credentials() && storage_has_creds();
 
-    char device_id[24];
-    net_device_id(device_id, sizeof(device_id));
     static const char *const MODE_STR[] = {"normal", "pareamento", "recuperacao"};
     ESP_LOGI(TAG, "%s modo=%s configurado=%d", device_id, MODE_STR[mode], configured);
 

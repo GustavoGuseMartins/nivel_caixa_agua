@@ -15,6 +15,8 @@ const hasAndroidFirebase = existsSync(androidFirebase);
 const hasIosFirebase = existsSync(iosFirebase);
 const withFirebase = hasAndroidFirebase || hasIosFirebase;
 
+const BLUETOOTH_USAGE = 'O Bluetooth é usado para configurar o monitor de nível.';
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'Nível',
@@ -27,9 +29,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ios: {
     bundleIdentifier: process.env.IOS_BUNDLE_ID ?? 'com.example.nivel',
     supportsTablet: false,
-    ...(hasIosFirebase ? { googleServicesFile: iosFirebase } : {}),
+    // Sem a permissão de push (aps-environment) o iOS não entrega token do APNs.
+    // O Xcode troca para "production" ao assinar para a loja.
+    ...(hasIosFirebase
+      ? { googleServicesFile: iosFirebase, entitlements: { 'aps-environment': 'development' } }
+      : {}),
     infoPlist: {
-      NSBluetoothAlwaysUsageDescription: 'O Bluetooth é usado para configurar o monitor de nível.',
+      NSBluetoothAlwaysUsageDescription: BLUETOOTH_USAGE,
       NSCameraUsageDescription: 'A câmera lê o QR code da etiqueta do monitor.',
     },
   },
@@ -43,18 +49,26 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     },
     ...(hasAndroidFirebase ? { googleServicesFile: androidFirebase } : {}),
     permissions: [
-      'android.permission.BLUETOOTH_SCAN',
-      'android.permission.BLUETOOTH_CONNECT',
-      'android.permission.ACCESS_FINE_LOCATION',
+      // As do Bluetooth (e a localização, só até o Android 11) vêm do plugin de BLE.
       'android.permission.CAMERA',
       'android.permission.POST_NOTIFICATIONS',
     ],
+    // Declarada pela biblioteca de BLE; o app nunca usa localização.
+    blockedPermissions: ['android.permission.ACCESS_COARSE_LOCATION'],
   },
   plugins: [
     'expo-router',
     'expo-secure-store',
     ['expo-camera', { cameraPermission: 'A câmera lê o QR code da etiqueta do monitor.' }],
-    '@orbital-systems/react-native-esp-idf-provisioning',
+    [
+      '@orbital-systems/react-native-esp-idf-provisioning',
+      {
+        transport: 'ble',
+        // Android 12+: sem isto a biblioteca exige localização e a busca nunca acha o monitor.
+        neverForLocation: true,
+        bluetoothAlwaysPermission: BLUETOOTH_USAGE,
+      },
+    ],
     // Firebase Apple SDK 13+ só via SPM: exige frameworks dinâmicos no iOS.
     ['expo-build-properties', { ios: withFirebase ? { useFrameworks: 'dynamic' } : {} }],
     ...(withFirebase ? ['@react-native-firebase/app', '@react-native-firebase/messaging'] : []),

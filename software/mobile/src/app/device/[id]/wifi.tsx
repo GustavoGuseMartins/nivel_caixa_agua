@@ -5,7 +5,8 @@
  *  - pareamento pelo botão (3 s);
  *  - modo de recuperação, que ele abre sozinho por 10 min depois de 30 min
  *    sem Wi-Fi (e de novo a cada hora enquanto não conectar).
- * Nos dois, o vínculo com a conta continua: só o Wi-Fi muda.
+ * Nos dois, o vínculo com a conta continua: só o Wi-Fi muda. Se a rede nova não
+ * funcionar, o monitor volta sozinho para a anterior.
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { useCameraPermissions } from 'expo-camera';
@@ -13,10 +14,10 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
-import { QrScanner, WifiPicker, wifiReady } from '@/components/pairing';
+import { needsPassword, QrScanner, WifiPicker, wifiReady } from '@/components/pairing';
 import { colors, space } from '@/components/theme';
 import { Banner, Button, Card, Field, P, Screen, Title } from '@/components/ui';
-import { connectDevice, ensureBlePermissions, searchDevices } from '@/lib/onboarding/espPort';
+import { connectDevice, ensureBlePermissions, nothingFoundMessage, searchDevices } from '@/lib/onboarding/espPort';
 import { changeWifi, dedupeNetworks, type ProvDevice, type WifiNetwork } from '@/lib/onboarding/flow';
 import { errorMessage } from '@/lib/session';
 
@@ -58,11 +59,12 @@ export default function ChangeWifi() {
       const names = await searchDevices();
       // Pela etiqueta sabemos o nome; sem ela, só dá para escolher se houver um único monitor por perto.
       const target = labelName ?? (names.length === 1 ? names[0] : undefined);
+      if (names.length === 0) throw new Error(nothingFoundMessage());
       if (!target || !names.includes(target)) {
         throw new Error(
           names.length > 1 && !labelName
             ? 'Há mais de um monitor por perto. Leia o QR code da etiqueta para escolher o certo.'
-            : 'Monitor não encontrado. Segure o botão dele por 3 s até o LED piscar rápido e tente de novo.',
+            : 'Há outro monitor em pareamento por perto, mas não o desta etiqueta. Segure o botão do monitor certo por 3 s.',
         );
       }
       const d = await connectDevice(target, pop.trim());
@@ -83,10 +85,10 @@ export default function ChangeWifi() {
     run(async () => {
       setStep('working');
       try {
-        await changeWifi({ dev: dev.current!, deviceId: id, ssid, password });
+        await changeWifi({ dev: dev.current!, deviceId: id, ssid, password: needsPassword(networks, ssid) ? password : '' });
       } catch (err) {
         const code = (err as { code?: string }).code;
-        setStep(code === 'WRONG_DEVICE' || code === 'NOT_LINKED' ? 'intro' : 'wifi');
+        setStep(!dev.current || code === 'WRONG_DEVICE' || code === 'NOT_LINKED' ? 'intro' : 'wifi');
         throw err;
       }
       finished.current = true;
@@ -139,6 +141,7 @@ export default function ChangeWifi() {
       {step === 'wifi' && (
         <>
           <Title>Nova rede</Title>
+          <P muted>Se a rede nova não funcionar, o monitor volta para a anterior alguns minutos depois de você sair desta tela.</P>
           <WifiPicker
             networks={networks}
             ssid={ssid}

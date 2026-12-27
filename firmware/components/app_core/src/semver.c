@@ -1,6 +1,7 @@
 #include "semver.h"
 
 #include <ctype.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -53,6 +54,73 @@ static int parse(const char *s, semver_t *v)
     return *s == '\0' ? 0 : -1;
 }
 
+/* Um identificador do pré-lançamento ("beta", "10"); avança *p até depois do ponto. */
+static size_t next_ident(const char **p, const char *end, const char **id)
+{
+    *id = *p;
+    while (*p < end && **p != '.') {
+        (*p)++;
+    }
+    size_t n = (size_t)(*p - *id);
+    if (*p < end) {
+        (*p)++;
+    }
+    return n;
+}
+
+static bool is_numeric(const char *s, size_t n)
+{
+    for (size_t i = 0; i < n; i++) {
+        if (!isdigit((unsigned char)s[i])) {
+            return false;
+        }
+    }
+    return n > 0;
+}
+
+static int sign(int r)
+{
+    return (r > 0) - (r < 0);
+}
+
+/* Regra 11 do SemVer: identificadores numéricos comparam como número e valem
+ * menos que os alfanuméricos; se um é prefixo do outro, o mais curto é menor. */
+static int compare_pre(const semver_t *a, const semver_t *b)
+{
+    const char *pa = a->pre, *ea = a->pre + a->pre_len;
+    const char *pb = b->pre, *eb = b->pre + b->pre_len;
+    while (pa < ea && pb < eb) {
+        const char *ia, *ib;
+        size_t na = next_ident(&pa, ea, &ia);
+        size_t nb = next_ident(&pb, eb, &ib);
+        bool da = is_numeric(ia, na), db = is_numeric(ib, nb);
+        if (da != db) {
+            return da ? -1 : 1;
+        }
+        if (da) {
+            while (na > 1 && *ia == '0') {
+                ia++;
+                na--;
+            }
+            while (nb > 1 && *ib == '0') {
+                ib++;
+                nb--;
+            }
+            if (na != nb) {
+                return na < nb ? -1 : 1;
+            }
+        }
+        int r = strncmp(ia, ib, na < nb ? na : nb);
+        if (r != 0) {
+            return sign(r);
+        }
+        if (na != nb) {
+            return na < nb ? -1 : 1;
+        }
+    }
+    return (pa < ea) - (pb < eb);
+}
+
 int semver_compare(const char *a, const char *b, int *cmp)
 {
     semver_t va, vb;
@@ -72,12 +140,7 @@ int semver_compare(const char *a, const char *b, int *cmp)
     } else if (!vb.pre) {
         *cmp = -1;
     } else {
-        size_t n = va.pre_len < vb.pre_len ? va.pre_len : vb.pre_len;
-        int r = strncmp(va.pre, vb.pre, n);
-        if (r == 0) {
-            r = (va.pre_len > vb.pre_len) - (va.pre_len < vb.pre_len);
-        }
-        *cmp = (r > 0) - (r < 0);
+        *cmp = compare_pre(&va, &vb);
     }
     return 0;
 }
