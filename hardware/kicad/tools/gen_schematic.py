@@ -288,7 +288,7 @@ def g(x, y):
 NC = None  # pino sem conexão (recebe flag "no connect")
 
 # Redes que usam símbolos de alimentação (o resto usa net labels).
-POWER_NETS = {"GND": "power:GND", "+3V3": "power:+3V3", "+5V": "power:+5V", "VBUS": "power:VBUS"}
+POWER_NETS = {"GND": "power:GND", "+3V3": "power:+3V3", "VBUS": "power:VBUS"}
 
 FP_R = "Resistor_SMD:R_0603_1608Metric"
 FP_C0603 = "Capacitor_SMD:C_0603_1608Metric"
@@ -306,7 +306,7 @@ def C(ref, val, lcsc, at, top, bot, fp=FP_C0603):
 
 def TP(ref, name, at, net):
     """Ponto de teste: só um pad de cobre, fora da BOM e do CPL."""
-    return dict(ref=ref, lib="Connector:TestPoint", value=name, fp="TestPoint:TestPoint_Pad_D1.5mm", at=at,
+    return dict(ref=ref, lib="Connector:TestPoint", value=name, fp="TestPoint:TestPoint_Pad_D1.0mm", at=at,
                 nets={"1": net}, in_bom=False)
 
 
@@ -441,9 +441,8 @@ COMPONENTS = [
         nets={"1": NC, "2": "LED_OUT", "3": "BTN_IN", "4": "GND", "MP": "GND"},
     ),
     # ---------------- Alimentação do sensor: seleção 3,3/5 V e chave ----------------
-    # Montar SÓ UM: R12 (3,3 V, padrão) ou R13 (5 V).
+    # Para testar o sensor em 5 V: tirar R12 e ligar 5 V externos no pad SENS_SRC.
     R("R12", "0R", "C21189", g(9, 66), "+3V3", "SENS_SRC"),
-    R("R13", "0R", "C21189", g(15, 66), "+5V", "SENS_SRC", dnp=True),
     # Chave ligada por padrão (R16 mantém Q2 e Q1 conduzindo). GPIO10 em 0 desliga.
     # C11 com R15 faz a partida suave: carrega o C8 sem derrubar o +3V3.
     R("R14", "100k 1%", "C25803", g(21, 66), "SENS_SRC", "SENS_GATE"),
@@ -484,14 +483,6 @@ COMPONENTS = [
          at=g(71, 92), nets={"1": "VIN_OR", "2": "GND"}),
     C("C1", "100nF 50V X7R", "C14663", g(77, 92), "VIN_OR", "GND"),
     C("C5", "10uF 25V X5R", "C15850", g(83, 92), "VIN_OR", "GND", FP_C0805),
-    # Opção de sensor em 5 V (não montada): U6 e C16 junto com R13, no lugar do R12
-    dict(
-        ref="U6", lib="Regulator_Linear:HT75xx-1-SOT89", value="HT7550-1",
-        fp="Package_TO_SOT_SMD:SOT-89-3", lcsc="C16106", at=g(93, 92), dnp=True,
-        nets={"2": "VIN_OR", "3": "+5V", "1": "GND"},
-    ),
-    dict(ref="C16", lib="Device:C_Small", value="10uF 25V X5R", fp=FP_C0805, lcsc="C15850", at=g(100, 92), dnp=True,
-         nets={"1": "+5V", "2": "GND"}),
     # ---------------- Pontos de teste ----------------
     TP("TP1", "VIN", g(72, 107), "VIN_OR"),
     TP("TP2", "3V3", g(77, 107), "+3V3"),
@@ -519,8 +510,8 @@ TEXTS = [
     ("8. PONTOS DE TESTE", g(70, 102.5), 2.54),
     ("9. ENTRADA DA FONTE (5 a 12 V)", g(34, 83), 2.54),
     ("Fonte de 5 a 12 V DC (2 fios) no J4. USB-C só para gravar; os dois podem ficar ligados juntos.\n"
-     "Fonte invertida: D3 bloqueia. Surto no cabo: D4. U6 e C16: não montados.", g(34, 100), 1.27),
-    ("Montar SÓ UM: R12 = 3,3 V (padrão) ou R13 + U6 + C16 = 5 V.\n"
+     "Fonte invertida: D3 bloqueia. Surto no cabo: D4.", g(34, 100), 1.27),
+    ("Sensor em 5 V (só teste): tirar R12 e ligar 5 V externos no SENS_SRC.\n"
      "Antes de usar 5 V, medir o TX do sensor: o ESP32-C3 não aceita 5 V.\n"
      "Se o TX for 5 V, montar R17 (10k) e trocar R7 por 5.1k.\n"
      "GPIO10: alto ou solto = sensor ligado; baixo = desligado.\n"
@@ -694,7 +685,7 @@ class Builder:
             [Sym("title_block"),
              [Sym("title"), "Monitor de Nível de Água - V0"],
              [Sym("date"), "2026-12-27"],
-             [Sym("rev"), "1.3"],
+             [Sym("rev"), "1.4"],
              [Sym("company"), "Monitor-Nivel-V0"],
              [Sym("comment"), 1, "ESP32-C3-WROOM-02 + A02YYUW (UART) + fonte 5 a 12 V no borne"],
              [Sym("comment"), 2, "Componentes somente no Top (JLCPCB Economic PCBA)"],

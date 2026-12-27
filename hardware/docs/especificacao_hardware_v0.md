@@ -40,7 +40,7 @@ Antes de gerar os Gerbers finais, confirmar ou padronizar dois pontos que exigem
 | **Entrada USB-C** | PC ou fonte USB, só para gravação | `J1` (`TYPE-C-31-M-12`), `R1`/`R2` (`5,1 kΩ` em CC1/CC2 → GND), `U2` (`USBLC6-2SC6`) | `VBUS` → `F1` → `D2` → `VIN_OR` + `USB_D+`/`USB_D-` → `GPIO19`/`GPIO18` |
 | **Proteção e Regulação 3,3 V** | `VIN_OR` (`D2` e `D3`) | `C5`/`C12` (`2× 10 µF 25 V`) + `C1` (`100 nF`), `U3` (`TPS62933`), `L1` (`4,7 µH`), `C6`/`C7`/`C15` (`3× 10 µF 25 V`), `R19`/`R20` | Rail `+3V3` estável para MCU e sensor |
 | **Núcleo MCU** | `+3V3` + USB nativa | `U1` (`ESP32-C3-WROOM-02-N4`), circuito de Reset (`EN`), botões `SW1` (Reset) e `SW2` (Boot), pull-ups de strapping | Controle geral, Wi-Fi/BLE, UART1, GPIO3/GPIO6 |
-| **Filtro Pi e Sensor** | `+3V3` (`R12`) ou `+5V` (`U6` + `R13`, não montados) + UART1 | Chave `Q1`/`Q2` (`GPIO10`), `FB1` (Ferrite 600 Ω @ 100 MHz) + `C8` (`10 µF`) + `C2` (`100 nF`); `R7`/`R8` (`100 Ω`) + `U4` (`USBLC6-2SC6`) → `J2` | Conector `J2` (JST-PH 4P) para sensor `A02YYUW` |
+| **Filtro Pi e Sensor** | `+3V3` (`R12`) + UART1 | Chave `Q1`/`Q2` (`GPIO10`), `FB1` (Ferrite 600 Ω @ 100 MHz) + `C8` (`10 µF`) + `C2` (`100 nF`); `R7`/`R8` (`100 Ω`) + `U4` (`USBLC6-2SC6`) → `J2` | Conector `J2` (JST-PH 4P) para sensor `A02YYUW` |
 | **Interface da Tampa** | `GPIO3`, `GPIO6`, `GND` | `R6` (`10 kΩ` pull-up em `GPIO3`), `R18` (`1 kΩ` série), `R9` (`100 Ω` em `GPIO6`), `U5` (`USBLC6-2SC6`) → `J3` | Conector `J3` (JST-PH 4P) para botão externo NA e LED de status |
 
 ---
@@ -100,7 +100,6 @@ Esta tabela é compartilhada com a equipe/documento de software e **não deve se
 | **D4** | TVS `SMAJ15A` (SMA) | `C113958` | Extended | ~US$ 0,02 | Surto no cabo da fonte. |
 | **J1** | `TYPE-C-31-M-12` (16P SMD) | `C165948` | Extended | ~US$ 0,35 | Dados USB D+/D- e 5 V, só para gravação. |
 | **J4** | Borne `KF350-3.5-2P` (passo 3,5 mm) | `C474892` | Extended | ~US$ 0,06 | Entrada da fonte. Peça de furo: solda cobrada à parte. |
-| **U6, C16** | `HT7550-1` (`C16106`) e `10 µF` | — | — | — | **Não montar.** Só para sensor em 5 V, junto com `R13`. |
 | **D2, D3** | Schottky `B5819W` (SOD-123) (2×) | `C8598` | *(conferir)* | *(cotar)* | União das entradas e proteção contra inversão. |
 | **J2, J3** | `B4B-PH-SM4-TB(LF)(SN)` (2×) | `C160354` | Extended | ~US$ 0,56 (2×) | JST-PH 4P Vertical SMD (alternativa 90°: `C265102`). |
 | **U2, U4, U5** | `USBLC6-2SC6` (SOT-23-6) (3×) | `C7519` | Extended | ~US$ 0,48 (3×) | Proteção ESD/TVS de baixa capacitância (~3,5 pF). |
@@ -113,7 +112,7 @@ Esta tabela é compartilhada com a equipe/documento de software e **não deve se
 | **Q2** | N-MOSFET `2N7002` (SOT-23) | `C8545` | **Basic** | *(cotar)* | Aciona `Q1` a partir do `GPIO10`. |
 | **R1, R2** | Resistor `5,1 kΩ` 1% 0603 | `C23186` | **Basic** | ~US$ 0,02 | Obrigatório nos pinos CC1 e CC2 da USB-C. |
 | **R3–R6, R11, R15, R16** | Resistor `10 kΩ` 1% 0603 (7×) | `C25804` | **Basic** | ~US$ 0,07 | Pull-ups (`EN`, `GPIO8`, `GPIO9`, `GPIO3`, `GPIO2`, `GPIO10`) e porta do `Q1`. `R17`, mesma peça, fica sem montar. |
-| **R12** | Resistor `0 Ω` 0603 | `C21189` | **Basic** | *(cotar)* | Sensor em 3,3 V. `R13`, mesma peça (5 V), fica sem montar. |
+| **R12** | Resistor `0 Ω` 0603 | `C21189` | **Basic** | *(cotar)* | Alimenta o sensor em 3,3 V. |
 | **R14** | Resistor `100 kΩ` 1% 0603 | `C25803` | **Basic** | *(cotar)* | Porta do `Q1`. |
 | **R19, R20** | Resistores `47 kΩ` e `15 kΩ` 1% 0603 | `C25819`, `C22809` | *(conferir)* | *(cotar)* | Definem os 3,3 V do `U3`. |
 | **R7–R9** | Resistor `100 Ω` 1% 0603 (3×) | `C22775` | **Basic** | ~US$ 0,03 | Série na UART (`TX`/`RX`) e no LED da tampa. |
@@ -150,8 +149,8 @@ Esta tabela é compartilhada com a equipe/documento de software e **não deve se
    - `U2` (`USBLC6`) imediatamente adjacente a `J1` (USB-C), com trilhas `D+`/`D-` curtas, paralelas e com comprimento pareado.
    - `U4` (`USBLC6`) e `R7`/`R8` próximos a `J2`.
    - `C1–C4` colados aos respectivos pinos de alimentação.
-   - Furos de fixação compatíveis com a caixa hermética ABS escolhida (com folga de cobre ao redor dos parafusos).
-4. **Serigrafia (Silkscreen):** rotular claramente `J1 USB`, `J4 FONTE` (com `+ 5-12V` e `GND`), `J2 (A02YYUW: VCC/GND/TX/RX)`, `J3 (TAMPA: NC/LED/BTN/GND)`, `SW1 (RST)`, `SW2 (BOOT)` e identificação da revisão (`Monitor-Nivel-V0 Rev1.3`).
+   - Furos de fixação conforme `medidas_para_caixa.md`: `H1` e `H2`, junto da antena, só com pinos de plástico.
+4. **Serigrafia (Silkscreen):** rotular claramente `J1 USB`, `J4 FONTE` (com `+ 5-12V` e `GND`), `J2 (A02YYUW: VCC/GND/TX/RX)`, `J3 (TAMPA: NC/LED/BTN/GND)`, `SW1 (RST)`, `SW2 (BOOT)` e identificação da revisão (`Monitor-Nivel-V0 Rev1.4`). A pinagem dos conectores fica na face de baixo; as referências das peças ficam só no desenho de montagem.
 5. **Revisão 3D Obrigatória:** antes do pagamento na JLCPCB, inspecionar o **3D Placement Preview** verificando rigorosamente a orientação/pino 1 de `J1` (USB-C), `J2`/`J3` (JST-PH), `J4` (borne), `D2` a `D4`, `U2`/`U4`/`U5` (`USBLC6-2SC6`), `U3` e `U1`.
 
 ---

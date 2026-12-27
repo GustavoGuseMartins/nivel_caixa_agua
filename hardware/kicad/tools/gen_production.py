@@ -9,7 +9,7 @@ Saídas em hardware/production/:
     bom_jlcpcb.csv   Comment, Designator, Footprint, LCSC Part #
     cpl_jlcpcb.csv   Designator, Mid X, Mid Y, Layer, Rotation
 
-Ficam de fora os componentes marcados como "não montar" (R13 e R17), os pontos
+Ficam de fora os componentes marcados como "não montar" (R17), os pontos
 de teste e os furos. As posições usam a mesma origem dos Gerbers do KiCad (folha)
 e as rotações são as do KiCad: a JLCPCB usa outra referência para alguns
 encapsulamentos, então confira o pino 1 de cada CI no 3D Placement Preview.

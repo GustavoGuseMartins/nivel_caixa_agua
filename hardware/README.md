@@ -1,4 +1,4 @@
-# Hardware — Monitor de Nível de Água V0 (placa Rev 1.3)
+# Hardware — Monitor de Nível de Água V0 (placa Rev 1.4)
 
 ```text
 hardware/
@@ -20,6 +20,7 @@ hardware/
 ├── docs/
 │   ├── monitor_nivel_v0_esquematico.pdf          # esquemático em PDF
 │   ├── monitor_nivel_v0_pcb_top/bottom.png       # prévia do layout
+│   ├── monitor_nivel_v0_montagem.png             # posição e referência de cada peça
 │   ├── medidas_para_caixa.md                     # medidas para a caixa impressa em 3D
 │   └── monitor_nivel_v0_placa.step               # placa e peças altas em 3D
 └── production/
@@ -61,10 +62,10 @@ python3 hardware/kicad/tools/check_netlist.py /tmp/net.net
 > momento em que você começar a mexer no KiCad, abandone o script (ou faça as
 > mudanças nos dois lugares).
 
-O verificador confere as 38 redes e as regras do projeto: nenhum capacitor nas
+O verificador confere as 37 redes e as regras do projeto: nenhum capacitor nas
 linhas UART, CC1/CC2 com resistores independentes de 5,1 k, pull-ups em
 `EN`/`GPIO8`/`GPIO9`/`GPIO3`/`GPIO2`, 10 µF junto do U1, `+3V3` fora dos cabos,
-USB-C e fonte passando por D2/D3 e só uma opção de alimentação do sensor montada.
+USB-C e fonte passando por D2/D3 e sensor alimentado pelo R12.
 
 O `kicad-cli` 7 não tem ERC. Com o KiCad 8 ou mais novo:
 
@@ -72,7 +73,7 @@ O `kicad-cli` 7 não tem ERC. Com o KiCad 8 ou mais novo:
 kicad-cli sch erc --severity-all -o /tmp/erc.rpt hardware/kicad/monitor_nivel_v0.kicad_sch
 ```
 
-Na Rev 1.3 o ERC do KiCad 9.0.8 deu 0 erros. Os 84 avisos são todos
+Na Rev 1.4 o ERC do KiCad 9.0.8 deu 0 erros. Os 78 avisos são todos
 `lib_symbol_mismatch`: os símbolos vêm da biblioteca do KiCad 7.
 
 ## Mapa de redes (resumo)
@@ -83,12 +84,11 @@ Na Rev 1.3 o ERC do KiCad 9.0.8 deu 0 erros. Os 84 avisos são todos
 | `USB_5V` | F1 → U2.VBUS, D2 |
 | `VIN_EXT` | J4.1 (positivo da fonte) → F2 (PTC); J4.2 é GND |
 | `VIN_F` | F2 → D3 |
-| `VIN_OR` | D2 e D3 → D4 (TVS), C5, C12, C1, U3.VIN, U6.VIN, TP1 |
+| `VIN_OR` | D2 e D3 → D4 (TVS), C5, C12, C1, U3.VIN, TP1 |
 | `BUCK_SW` / `BUCK_BST` | U3 → L1, C13 |
 | `BUCK_FB` / `BUCK_SS` | R19 47 k e R20 15 k (definem 3,3 V) / C14 (partida suave) |
-| `+5V` | U6 → C16, R13 (nada disso montado; só para sensor em 5 V) |
 | `+3V3` | L1, C6, C7, C15, R19, U1.3V3, C3, C10, pull-ups, R12, U5.VBUS, TP2 |
-| `SENS_SRC` | R12 (de `+3V3`) ou R13 (de `+5V`) → Q1, R14, C11 |
+| `SENS_SRC` | R12 (de `+3V3`) → Q1, R14, C11 |
 | `SENS_SW` | Q1 → FB1 |
 | `VSENS` | FB1 → C8, C2, C4, U4.VBUS, J2.1 |
 | `SENS_EN` (GPIO10) | R16 10 k pull-up, Q2 |
@@ -107,6 +107,23 @@ Na Rev 1.3 o ERC do KiCad 9.0.8 deu 0 erros. Os 84 avisos são todos
 Sem conexão (NC): IO0, IO1, J3.1 e SBU1/SBU2. Os pads
 de fixação (MP) de J2/J3 vão ao GND.
 
+## O que mudou na Rev 1.4
+
+A placa foi de 66 × 50 mm para **38 × 46,5 mm**, 46% menos área, ainda com 2 camadas
+e tudo de um lado só. O circuito montado é o mesmo da Rev 1.3.
+
+| Mudança | Consequência |
+|---|---|
+| Peças reposicionadas e rotas refeitas | Rotas do zero; nada foi testado em bancada |
+| 4 furos M3 → 2 furos de 2,7 mm junto da antena e 1 furo M2.5 embaixo | H1 e H2 recebem **só pinos de plástico**; metal ali atrapalha o Wi-Fi. No H3 pode ir parafuso |
+| R13, U6 e C16 saem | Não há mais lugar na placa para o conversor de 5 V do sensor |
+| Trilhas de `+3V3` e do sensor: 0,5 → 0,35 mm; sinais: 0,25 → 0,2 mm | Cabem no espaço menor, ainda com folga para a corrente |
+| Referências das peças saem da serigrafia | Não cabem. Use o [desenho de montagem](docs/monitor_nivel_v0_montagem.png) |
+| Pinagem de J2, J3 e J4 na face de baixo | Texto legível, sem disputar espaço com as peças |
+
+O limite agora são as peças: o USB-C, o borne e o conversor lado a lado ocupam a
+largura, e o ESP32, um conector JST e o conversor empilhados ocupam a altura.
+
 ## O que mudou na Rev 1.3
 
 A fonte pode ser de **5 a 12 V DC**, porque a distância até a tomada varia. Cabo
@@ -118,7 +135,7 @@ curto usa 5 V; cabo longo usa 12 V, que perde muito menos no fio.
 | U6 (TPS25200) sai | Não é mais preciso cortar 9 ou 12 V |
 | D4, `SMAJ15A` | Surto no cabo longo: grampeia em cerca de 24 V |
 | C13 a C15, R19, R20 | Peças do conversor |
-| U6 (`HT7550-1`) e C16, não montados | Mantêm a opção de sensor em 5 V, junto com R13 |
+| U6 (`HT7550-1`) e C16, não montados | Opção de sensor em 5 V, retirada na Rev 1.4 |
 | TP1 | Agora mede a entrada (`VIN`), não 5 V |
 
 ### Distância do cabo da fonte
@@ -164,7 +181,7 @@ de fechar a caixa.
 | Mudança | Motivo |
 |---|---|
 | C10, 10 µF, ao lado do C3 | Reserva local para os picos de Wi-Fi |
-| R12/R13, 0 Ω | Escolhem o sensor em 3,3 V (R12, padrão) ou 5 V (R13, não montado) |
+| R12/R13, 0 Ω | Escolhem o sensor em 3,3 V (R12) ou 5 V (R13, retirado na Rev 1.4) |
 | Q1, Q2, R14, R15, R16, C11 | O GPIO10 desliga e religa o sensor se ele travar |
 | R17 (não montado) | Divisor, caso o TX do sensor seja de 5 V |
 | J3.1 aberto, R18, U5 | O `+3V3` não vai mais para o cabo; botão e LED com resistor em série e ESD |
@@ -174,11 +191,12 @@ de fechar a caixa.
 ### Alimentação do sensor
 
 O `A02YYUW` trabalha de 3,3 a 5 V, então em 3,3 V está no limite mínimo. Para
-passar a 5 V (com fonte de 5 V chegam cerca de 4,3 V; com 9 ou 12 V, 5 V):
+testar o sensor em 5 V:
 
 1. Meça o TX do sensor alimentado em 5 V, fora da placa. O ESP32-C3 não aceita
    5 V no pino.
-2. Retire R12 e monte R13, U6 e C16. **Nunca R12 e R13 juntos**: isso liga o 5 V ao `+3V3`.
+2. Retire o R12 e solde um fio com 5 V externos no pad dele ligado ao Q1 (`SENS_SRC`).
+   **Nunca com o R12 montado**: isso liga o 5 V ao `+3V3`.
 3. Se o TX for de 5 V, monte também R17 (10 k) e troque R7 por 5,1 k. O GPIO4
    recebe cerca de 3,3 V.
 
@@ -219,68 +237,57 @@ baixar o GPIO5, o sensor continua recebendo energia pelo pino RX.
 
 | Item | Valor |
 |---|---|
-| Placa | 66 × 50 mm, cantos R2, 2 camadas, 1,6 mm, HASL sem chumbo |
+| Placa | 38 × 46,5 mm, cantos R1, 2 camadas, 1,6 mm, HASL sem chumbo |
 | Montagem | todos os componentes no **Top** (Economic PCBA, um estêncil). O J4 é de furo e tem solda à parte |
-| Fixação | 4 furos M3 (3,2 mm, NPTH) a 3,5 mm das bordas; a caixa impressa em 3D segue a placa |
+| Fixação | H1 e H2 (2,7 mm, junto da antena, só pinos de plástico) e H3 (M2.5, 2,7 mm); a caixa também deve apoiar a borda de baixo perto do J4 |
 | Regras | trilha mín. 0,15 mm, folga mín. 0,15 mm, via 0,6/0,3 mm, furo mín. 0,3 mm, cobre a 0,4 mm da borda |
 
 Classes de rede (ficam no `.kicad_pro`):
 
 | Classe | Redes | Trilha | Folga |
 |---|---|---|---|
-| Default | sinais | 0,25 mm | 0,2 mm |
-| Power | `VBUS`, `USB_5V`, `VIN_EXT`, `VIN_F`, `VIN_OR`, `BUCK_SW`, `+5V`, `+3V3`, `VSENS`, `SENS_SRC`, `SENS_SW` | 0,5 mm | 0,2 mm |
+| Default | sinais | 0,2 mm | 0,15 mm |
+| Alim | `+3V3`, `VSENS`, `SENS_SRC`, `SENS_SW` | 0,35 mm | 0,15 mm |
+| Power | `VBUS`, `USB_5V`, `VIN_EXT`, `VIN_F`, `VIN_OR`, `BUCK_SW` | 0,5 mm | 0,2 mm |
 | GND | `GND` | 0,4 mm | 0,2 mm |
 | USB | `USB_DP`, `USB_DN` | 0,2 mm | 0,15 mm |
 
 O USB usa 0,2 mm para passar entre os pads de 0,5 mm do USB-C. Em USB
 Full-Speed (12 Mbit/s) a impedância e o casamento de comprimento não são
-críticos; o par é curto, paralelo e fica no Top, exceto o cruzamento de 4,6 mm
+críticos; o par é curto, paralelo e fica no Top, exceto o cruzamento de 4,7 mm
 do D- atrás do USB-C.
 
 ### Posicionamento
 
-- **U1** na borda superior, com o topo do módulo a 0,3 mm da borda. A área da
-  antena tem keep-out de cobre em F.Cu e B.Cu duas vezes: a zona que já vem no
-  footprint e a área `ANTENA_KEEPOUT` da placa (cerca de 5 mm além de cada lado do módulo).
+- **U1** na borda superior, com o topo do módulo a 0,3 mm da borda. A faixa da
+  antena não tem cobre em nenhuma camada, de um lado ao outro da placa
+  (`ANTENA_KEEPOUT`).
 - **Sob o corpo do U1** (área `U1_SEM_TRILHAS`): nenhuma trilha ou via nas duas
   camadas, só o plano de GND. O EPAD vai ao GND do Bottom pelas 9 vias.
-- **J1 (USB-C)** na borda inferior, 0,5 mm para fora da placa para o plugue
-  encaixar até o fim. **U2** fica logo acima. Sob a carcaça metálica do J1
-  (área `J1_SEM_TRILHAS`, Top) não passam trilhas nem vias: a carcaça é GND e
-  encosta na máscara.
+- **Borda inferior**, da esquerda para a direita: conversor, **J1 (USB-C)**, 0,5 mm
+  para fora da placa, e **J4 (fonte)**, com os fios saindo para baixo. Sob a carcaça
+  metálica do J1 (área `J1_SEM_TRILHAS`, Top) não passam trilhas nem vias.
+- **U2** e **F1** logo acima do J1; **F2** acima do J4; **D2** e **D3** acima do conversor.
 - **J2 (sensor)** na borda esquerda, com **U4**, **R7/R8** e os capacitores do
-  filtro Pi (**C2/C4/C8**, **FB1**) colados nele. **J3 (tampa)** na borda direita.
-- **J4 (fonte)** na borda inferior, à direita do J1, com os fios saindo para baixo.
-  **F2** e **D3** ficam logo acima; **F1** e **D2**, à esquerda do J1. As duas
-  entradas se juntam no **D4** e no **C5**.
-- **Conversor (U3)** na parte de baixo, longe da antena e do conector do sensor.
+  filtro Pi ao lado. **J3 (tampa)** na borda direita, com o **U5** logo acima.
+- **Conversor (U3)** no canto inferior esquerdo, o mais longe possível da antena.
   **C1** e **C12** colados à entrada; **C13** e **L1** colados ao `BUCK_SW`, que
-  fica pequeno. **R19/R20** ficam do lado oposto ao L1 e leem a tensão depois de
-  **C6/C7/C15**, ligados por uma área de `+3V3` no Top (`SAIDA_3V3`).
-- **U6** e **C16** (opção de 5 V, não montados) acima do **D4**.
-- **Chave do sensor** (**R12/R13**, **Q1**, **Q2**) à direita do **FB1**.
-- **U5**, **R9** e **R18** colados no **J3**. **TP3/TP5/TP6** (GND, TX0, RX0)
-  juntos na borda direita, para ligar um conversor USB-serial.
-- **C3** e **C10** colados ao pino 3V3 do U1; **R3/C9** e **SW1** no `EN`; **R4/R5** e
-  **SW2** nos strappings; **R6/R11** à direita do módulo, junto do `GPIO3`/`GPIO2`.
+  fica pequeno. **R19/R20** ficam do lado oposto ao L1.
+- **Chave do sensor** (**R12**, **Q1**, **Q2**) no centro, abaixo do U1.
+- **SW1 (RST)** à esquerda do U1 e **SW2 (BOOT)** à direita. **C3**, **C10** e **C9** junto
+  dos pinos 3V3 e `EN`.
 
 ### Roteamento
 
 - **Par USB pré-roteado à mão** (`preroute_usb` em `gen_pcb.py`, trilhas
   travadas): J1 → U2 em flow-through (pinos 1↔6 e 3↔4) → U1 pelos pinos 13/14,
   subindo pela direita do módulo com D+ por fora. No USB-C, A7 (D-) desce por
-  uma via atrás dos pads e volta ao Top entre as trilhas. O GND e o VBUS do U2
-  ficam presos entre D+ e D- e saem por vias.
-- **Alimentação pré-roteada** (`preroute_power` e `preroute_3v3`): entrada, conversor,
-  tronco do `+3V3` até o U1 e a ida até o J3. O `preroute_vsens` liga o U4.
+  uma via atrás dos pads e volta ao Top entre as trilhas.
+- **Conversor pré-roteado** (`preroute_power`): só as ligações curtas em volta do U3.
 - **Restante pelo Freerouting 1.9**, com o GND do Bottom passado como plano.
-  O Bottom ficou quase inteiro de GND: cerca de 140 mm de trilha, metade em
-  `+3V3` e `LED_STATUS`, o resto em trechos curtos.
-- **J3 → U5 pré-roteado** (`preroute_tampa`), para o surto do cabo passar pelo
-  USBLC6 antes dos resistores.
-- **Costura de GND**: 81 vias em grade de 4 mm (`add_gnd_stitching`), postas
-  depois do roteamento, unem os planos do Top e do Bottom.
+  O Bottom continua quase inteiro de GND: 166 mm de trilha, em trechos curtos.
+- **Costura de GND**: 31 vias (`add_gnd_stitching`), postas depois do roteamento, em
+  grade de 2 mm e, onde sobra uma ilha de GND no Top, em grade fina.
 - **GND** em zona nas duas camadas, com alívio térmico (a blindagem do J1 liga
   direto). Ilhas sem conexão são removidas.
 
@@ -327,10 +334,10 @@ existe em outros Pythons. Fora da GUI, o script define `KICAD7_FOOTPRINT_DIR`
 
 - [ ] **Ordem dos pinos do J2**: confirmar no chicote do `A02YYUW` comprado
       (hoje segue o padrão DFRobot). Se mudar, só o roteamento do J2 é afetado.
-- [x] **Furos de fixação e tamanho da placa**: mantidos. A caixa será impressa em 3D
+- [x] **Furos de fixação e tamanho da placa**: definidos na Rev 1.4. A caixa será impressa em 3D
       em volta da placa ([medidas](docs/medidas_para_caixa.md)).
 - [ ] **Revisão manual das rotas automáticas**: o Freerouting deixou alguns
-      desvios que podem ser limpos à mão (por exemplo, a UART do sensor em volta do `SW2`).
+      desvios que podem ser limpos à mão (por exemplo, o `BOOT` e o `+3V3` em volta do U1).
 - [ ] **Prensa-cabos**: um cabo com conector não passa no PG7 (3 a 6,5 mm). No
       sensor, dá para soltar os terminais do housing JST-PH, passar os fios e
       encaixar de novo. O cabo da fonte passa em um PG7 comum, sem o plugue.
@@ -346,10 +353,10 @@ existe em outros Pythons. Fora da GUI, o script define `KICAD7_FOOTPRINT_DIR`
 
 ## Opções do pedido na JLCPCB
 
-2 camadas, 66 × 50 mm, FR-4 de 1,6 mm, cobre de 1 oz, HASL sem chumbo, furo
+2 camadas, 38 × 46,5 mm, FR-4 de 1,6 mm, cobre de 1 oz, HASL sem chumbo, furo
 mínimo de 0,3 mm. Montagem *Economic* só no Top, com `bom_jlcpcb.csv` e
 `cpl_jlcpcb.csv`. O J4 é a única peça de furo: a JLCPCB cobra a solda à parte
-(cerca de US$ 3,50 por pedido em 2026-12-27) e pode levar um dia a mais. **R13, R17, U6 e C16 ficam sem montar**: não estão na BOM.
+(cerca de US$ 3,50 por pedido em 2026-12-27) e pode levar um dia a mais. **O R17 fica sem montar**: não está na BOM.
 
 ## Pontos para conferir antes do pedido
 

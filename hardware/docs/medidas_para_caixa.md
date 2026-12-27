@@ -1,4 +1,4 @@
-# Medidas da placa para a caixa impressa em 3D (Rev 1.3)
+# Medidas da placa para a caixa impressa em 3D (Rev 1.4)
 
 Origem no **canto inferior esquerdo** da placa, vista por cima, com o USB-C
 embaixo e a antena em cima. X para a direita, Y para cima, em mm. Alturas
@@ -12,31 +12,34 @@ no lugar das peças altas, já com os plugues do sensor e da tampa encaixados.
 
 | Item | Medida |
 |---|---|
-| Contorno | 66 × 50 mm, cantos com raio de 2 mm, espessura de 1,6 mm |
-| Furos de fixação | 4 furos de 3,2 mm (M3) em (3,5; 3,5), (62,5; 3,5), (3,5; 46,5), (62,5; 46,5) |
-| Entre centros dos furos | 59 × 43 mm |
-| Apoio e cabeça do parafuso | até 6,5 mm de diâmetro |
+| Contorno | 38 × 46,5 mm, cantos com raio de 1 mm, espessura de 1,6 mm |
+| H1 e H2, junto da antena | furos de 2,7 mm em (3,5; 43) e (34,5; 43). **Só pinos de plástico impressos, de 2,4 mm.** Nunca parafuso ou inserto de metal |
+| H3, embaixo | furo de 2,7 mm em (7,3; 2,1), para parafuso M2.5 com cabeça de até 5 mm |
+| Apoio perto do borne | encosto por baixo da borda inferior, entre X de 20 e 28, para a placa não ceder ao apertar os fios |
 | Face de baixo | sem componentes, mas os pinos do borne passam da placa; deixar 5 mm ou mais livres |
+
+O H3 fica a 0,75 mm da borda de baixo: apertar o parafuso de leve.
 
 ## Peças que a caixa precisa respeitar
 
 | Peça | X | Y | Altura |
 |---|---|---|---|
-| Borne da fonte (J4) | cerca de 51,1 a 58,2 | cerca de 0,5 a 8,2 | 8,8 mm |
-| USB-C (J1) | 40,5 a 49,5 (centro em 45) | passa 0,55 mm da borda de baixo | cerca de 3,3 mm |
-| Conector do sensor (J2) | 0,9 a 6,0 | 19,0 a 31,0 | 6,6 mm; 8,6 mm com o plugue |
-| Conector da tampa (J3) | 56,9 a 62,0 | 18,5 a 30,5 | 6,6 mm; 8,6 mm com o plugue |
-| ESP32 (U1) | 31,0 a 49,0 | 29,7 a 49,8 | cerca de 3,3 mm |
-| Botões RST e BOOT | 11,2 a 17,8 | 30,4 a 44,0 | cerca de 1,6 mm |
-| Indutor do conversor (L1) | 19,6 a 23,6 | 6,8 a 10,8 | cerca de 3 mm |
-| LED interno (D1) | 23,4 | 35,1 | menos de 1 mm |
+| Borne da fonte (J4) | cerca de 30,3 a 37,5 | cerca de 0,4 a 8,2 | 8,8 mm |
+| USB-C (J1) | 19,9 a 29,0 (centro em 24,4) | passa 0,55 mm da borda de baixo | cerca de 3,3 mm |
+| Conector do sensor (J2) | 0,9 a 6,0 | 13,1 a 25,1 | 6,6 mm; 8,6 mm com o plugue |
+| Conector da tampa (J3) | 32,0 a 37,1 | 11,9 a 23,9 | 6,6 mm; 8,6 mm com o plugue |
+| ESP32 (U1) | 9,0 a 27,0 | 26,2 a 46,3 | cerca de 3,3 mm |
+| Botão RST (SW1) | 0,5 a 5,7 | 26,8 a 33,3 | cerca de 1,6 mm |
+| Botão BOOT (SW2) | 30,5 a 37,1 | 33,8 a 39,0 | cerca de 1,6 mm |
+| Indutor do conversor (L1) | 4,7 a 8,8 | 5,4 a 9,6 | cerca de 3 mm |
+| LED interno (D1) | 14,5 | 23,3 | menos de 1 mm |
 
 As alturas de J2, J3 e J4 vêm da ficha da peça. As marcadas com "cerca de" são
 aproximadas: deixe pelo menos 1 mm de folga.
 
 ## Espaço em volta
 
-- **Antena:** a faixa X de 25,8 a 54,3 e Y de 43,5 para cima não pode ter metal
+- **Antena:** a faixa de Y acima de 40, em toda a largura da placa, não pode ter metal
   por cima, por baixo nem à frente (parafuso, inserto, prensa-cabo metálico, fio).
   A Espressif recomenda **15 mm livres** entre a antena e a caixa, em todas as
   direções. Atrás da antena há a própria placa, o que foi aceito no protótipo.
@@ -49,8 +52,18 @@ aproximadas: deixe pelo menos 1 mm de folga.
 - **Altura interna:** 30 mm ou mais acima da placa se o botão ficar na tampa.
   Medir a parte de trás do botão comprado.
 
-Seguindo isso, o espaço interno fica em torno de **72 × 95 × 40 mm**
-(largura × altura × profundidade).
+## Tamanho interno da caixa
+
+| | Rev 1.3 | Rev 1.4 | O que define a medida agora |
+|---|---|---|---|
+| Largura | 72 mm | **50 mm** | 15 mm livres de cada lado da antena (X de -6 a 42) |
+| Altura | 95 mm | **92 mm** | 15 mm acima da antena, a placa e 30 mm para os fios |
+| Profundidade | 40 mm | **40 mm** | botão na tampa e curva dos fios |
+| Volume | 274 cm³ | **184 cm³** | cerca de 33% menor |
+
+A placa perdeu 46% da área, mas a caixa encolhe menos: altura e profundidade
+dependem da antena, dos fios e do botão, não da placa. São estimativas, a confirmar
+com o botão e os prensa-cabos em mãos. Dois PG7 cabem lado a lado na parede de baixo.
 
 ## Material e vedação
 
