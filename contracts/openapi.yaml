@@ -232,7 +232,8 @@ paths:
       description: |
         Concorrência otimista: `config_version` no corpo deve ser a versão
         atual (a do GET). Se outro aparelho salvou antes, responde 409 e o
-        app deve recarregar. Além do schema, exige `d_empty_mm > d_full_mm`,
+        app deve recarregar. Além do schema, exige `d_empty_mm - d_full_mm >= 100`,
+        `low_level_threshold_pct + hysteresis_pct <= 95`,
         `measure_interval_s <= report_interval_s`, `b_mm` para geometria
         não cilíndrica e fuso IANA válido.
       requestBody:

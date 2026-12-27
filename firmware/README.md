@@ -46,8 +46,9 @@ coredumps.
 Ative *Desenvolvimento → Modo bancada*. O aparelho só mede e imprime:
 
 ```text
+I (5120) measure: bruto (mm): 812 813 811 812 814 812 812 813 811 812 812 813 812 812 811
 I (5123) measure: dist=812.4 filt=812.6 mm sd=1.9 used=9/15 nivel=23.4% ev=0x0
-W (10345) measure: sensor_status=SENSOR_TIMEOUT frames=0 ck_err=0 bytes=0
+W (10345) measure: sensor_status=SENSOR_TIMEOUT mediana=0.0 mm frames=0 ck_err=0 bytes=0
 ```
 
 Roteiro:
@@ -57,7 +58,9 @@ Roteiro:
 2. Agite a água e observe `sd`, `used` e a estabilidade de `filt`.
 3. Desconecte o cabo do sensor: deve aparecer `SENSOR_TIMEOUT`, nunca `nivel=0%`.
 4. Teste o sensor a menos de 3 cm da água e sem alvo, e anote o que o
-   A02YYUW envia (questão aberta em `docs/architecture.md`).
+   A02YYUW envia na linha `bruto` (questão aberta em `docs/architecture.md`).
+5. Aponte o sensor para além do fundo calibrado: deve aparecer
+   `OUT_OF_RANGE`, nunca `nivel=0%`.
 
 ### 2. Pareamento BLE
 Desative o modo bancada. Sem Wi-Fi configurado, o aparelho entra em

@@ -18,7 +18,7 @@
         "d_empty_mm": { "type": "integer", "minimum": 51, "maximum": 4500 },
         "d_full_mm": { "type": "integer", "minimum": 50, "maximum": 4499 }
       },
-      "description": "Regra adicional (validada em código): d_empty_mm > d_full_mm >= 50.",
+      "description": "Regra adicional (validada em código): d_empty_mm - d_full_mm >= 100 (altura útil mínima).",
       "additionalProperties": false
     },
     "geometry": {
@@ -65,7 +65,13 @@
       "maximum": 3600,
       "default": 1800
     },
-    "low_level_threshold_pct": { "type": "number", "minimum": 0, "maximum": 100, "default": 20 },
+    "low_level_threshold_pct": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 95,
+      "default": 20,
+      "description": "Regra adicional (validada em código): low_level_threshold_pct + hysteresis_pct <= 95, senão o alerta quase nunca rearma."
+    },
     "hysteresis_pct": { "type": "number", "minimum": 0, "maximum": 30, "default": 5 },
     "rapid_drop_threshold_pct": {
       "type": "number",

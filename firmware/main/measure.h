@@ -13,9 +13,12 @@
 #include "sp_burst.h"
 
 typedef struct {
+    /** Estado final: o da rajada ou, com a calibração, OUT_OF_RANGE se não há nível. */
+    sp_sensor_status_t    status;
+    /** Rajada sozinha, sem calibração (é o que o pareamento usa para calibrar). */
     sp_burst_result_t     burst;
     a02yyuw_burst_stats_t link;
-    float                 filtered_mm;
+    float                 filtered_mm; /**< Filtrada; se além do fundo, a da rajada. */
     float                 level_pct;
     bool                  level_valid;
     float                 volume_l;

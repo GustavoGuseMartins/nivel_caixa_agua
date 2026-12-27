@@ -373,6 +373,16 @@ static void test_config_rejections(void)
                    "\"report_interval_s\":600,\"measure_interval_s\":60,"
                    "\"low_level_threshold_pct\":20,\"hysteresis_pct\":5}",
                    DEV_CFG_ERR_RANGE);
+    /* altura útil de 1 mm */
+    check_rejected("{\"config_version\":1,\"calibration\":{\"d_empty_mm\":201,\"d_full_mm\":200},"
+                   "\"report_interval_s\":600,\"measure_interval_s\":60,"
+                   "\"low_level_threshold_pct\":20,\"hysteresis_pct\":5}",
+                   DEV_CFG_ERR_CALIBRATION);
+    /* limite + histerese acima de 95 %: o alerta quase nunca rearmaria */
+    check_rejected("{\"config_version\":1,\"calibration\":{\"d_empty_mm\":1000,\"d_full_mm\":200},"
+                   "\"report_interval_s\":600,\"measure_interval_s\":60,"
+                   "\"low_level_threshold_pct\":80,\"hysteresis_pct\":16}",
+                   DEV_CFG_ERR_RANGE);
     /* geometria desconhecida */
     check_rejected("{\"config_version\":1,\"calibration\":{\"d_empty_mm\":1000,\"d_full_mm\":200},"
                    "\"report_interval_s\":600,\"measure_interval_s\":60,"

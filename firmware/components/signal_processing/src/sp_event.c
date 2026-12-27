@@ -28,8 +28,20 @@ static void history_clear(sp_event_state_t *st)
     st->head = 0;
 }
 
-static void history_push(sp_event_state_t *st, uint32_t t_s, float level)
+/* Junta leituras da mesma fatia, guardando só o máximo dela e o seu horário. */
+static void history_push(sp_event_state_t *st, uint32_t window_s, uint32_t t_s, float level)
 {
+    /* Arredonda para cima: SP_EVENT_HISTORY fatias cobrem mais que a janela. */
+    uint32_t slot_s = window_s / (SP_EVENT_HISTORY - 1u) + 1u;
+    if (st->count > 0 && t_s - st->slot_start_s < slot_s) {
+        uint8_t last = (uint8_t)((st->head + SP_EVENT_HISTORY - 1u) % SP_EVENT_HISTORY);
+        if (level >= st->level[last]) {
+            st->level[last] = level;
+            st->t_s[last] = t_s;
+        }
+        return;
+    }
+    st->slot_start_s = t_s;
     st->t_s[st->head] = t_s;
     st->level[st->head] = level;
     st->head = (uint8_t)((st->head + 1u) % SP_EVENT_HISTORY);
@@ -81,6 +93,6 @@ uint32_t sp_event_update(sp_event_state_t *st, const sp_event_config_t *cfg,
         }
     }
 
-    history_push(st, t_s, level_pct);
+    history_push(st, cfg->drop_window_s, t_s, level_pct);
     return flags;
 }

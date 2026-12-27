@@ -61,11 +61,17 @@ O núcleo portátil é o que será reaproveitado na Linha Pro (STM32WL).
 1. Descarta amostras fora de `[30, 4500] mm`.
 2. Se sobram menos de `min_valid_samples` (9): classifica a falha e **não**
    calcula nível (`CHECKSUM_ERROR` > `OUT_OF_RANGE` > `SENSOR_TIMEOUT`).
-3. Mediana → descarta `|x − mediana| > 80 mm` (reflexões, eco na boia),
-   desde que ainda restem amostras suficientes.
+3. Mediana → descarta `|x − mediana| > 80 mm` (reflexões, eco na boia).
+   Se sobrarem menos de 9 amostras ou menos de 60 % das que estão na faixa,
+   a rajada está dividida entre ecos: `OUT_OF_RANGE`, nunca a média deles.
 4. Média aparada (20 % de cada ponta) e desvio padrão.
-5. Kalman 1D entre rajadas com `R = σ²/n` e reinício por salto confirmado
-   (2 leituras > 60 mm), para não atrasar o enchimento.
+5. Distância além de `d_empty_mm` + margem (o maior entre 50 mm e 5 %) não é
+   caixa vazia, e sim eco falso ou calibração errada: `OUT_OF_RANGE`, e a
+   leitura não entra no filtro. O backend aplica a mesma regra.
+6. Kalman 1D entre rajadas com `R = σ²/n` e reinício por salto confirmado
+   (2 leituras > 60 mm da estimativa e a até 60 mm uma da outra), para não
+   atrasar o enchimento. Depois de mais de 3 intervalos de medição sem leitura
+   aceita, recomeça na leitura atual em vez de repetir a antiga.
 
 Simulação em host (água agitada ±25 mm, 15 % de picos): pior erro de 9,2 mm
 em 500 rajadas.
@@ -365,6 +371,8 @@ em bancada.
 |---|---|---|
 | `device_id` = `esp32c3_` + 3 bytes | MAC completo (12 hex) | Evitar colisão com milhares de aparelhos. |
 | — | `sensor_status` = `OUT_OF_RANGE` também quando a calibração gravada é inválida | Nunca publicar nível calculado com calibração errada. |
+| `OUT_OF_RANGE` só fora de 30 a 4500 mm | Também além do fundo da caixa mais a margem, e em rajada dividida entre ecos | Eco falso não pode virar "0 %, OK" nem alerta de caixa vazia. |
+| `d_empty_mm > d_full_mm` | Altura útil mínima de 100 mm; limite + histerese de no máximo 95 % | Com poucos mm úteis o erro do sensor domina; com soma maior o alerta quase nunca rearma. |
 | `level_pct` sempre número | `null` (e `distance_mm` `null`) quando `sensor_status != OK` | Nunca representar falha como 0 %. |
 | Payload mínimo | Campos opcionais: `event`, `seq`, `boot_count`, `reset_reason`, `uptime_s`, `free_heap`, `valid_samples`, `stddev_mm` | Diagnóstico em campo e soak test. |
 | `timestamp` obrigatório numérico | Pode ser `null` antes do SNTP; backend usa `received_at` | Não descartar leitura por falta de relógio. |

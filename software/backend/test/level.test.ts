@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { levelPct, volumeLiters } from '../src/domain/level.js';
+import { validateDeviceConfig, defaultDeviceConfig } from '../src/domain/contracts.js';
+import { isBeyondEmpty, levelPct, volumeLiters } from '../src/domain/level.js';
 import { compareSemver } from '../src/domain/semver.js';
 
 // Mesmos casos de firmware/test/host/test_level.c (paridade firmware x backend).
@@ -16,6 +17,30 @@ describe('levelPct', () => {
   });
   it('rejeita calibração invertida', () => {
     expect(() => levelPct({ d_empty_mm: 200, d_full_mm: 200 }, 100)).toThrow();
+  });
+});
+
+describe('isBeyondEmpty', () => {
+  it('aceita o fundo mais a margem e recusa além dela', () => {
+    expect(isBeyondEmpty(CAL, 1000)).toBe(false);
+    expect(isBeyondEmpty(CAL, 1050)).toBe(false);
+    expect(isBeyondEmpty(CAL, 1051)).toBe(true);
+    // Caixa funda: 5 % passa do piso de 50 mm.
+    const deep = { d_empty_mm: 3000, d_full_mm: 300 };
+    expect(isBeyondEmpty(deep, 3150)).toBe(false);
+    expect(isBeyondEmpty(deep, 3151)).toBe(true);
+  });
+});
+
+describe('validateDeviceConfig', () => {
+  const cfg = defaultDeviceConfig();
+  it('exige altura útil mínima de 100 mm', () => {
+    expect(validateDeviceConfig({ ...cfg, calibration: { d_empty_mm: 300, d_full_mm: 200 } }).ok).toBe(true);
+    expect(validateDeviceConfig({ ...cfg, calibration: { d_empty_mm: 299, d_full_mm: 200 } }).ok).toBe(false);
+  });
+  it('limita limite + histerese a 95 %', () => {
+    expect(validateDeviceConfig({ ...cfg, low_level_threshold_pct: 80, hysteresis_pct: 15 }).ok).toBe(true);
+    expect(validateDeviceConfig({ ...cfg, low_level_threshold_pct: 80, hysteresis_pct: 16 }).ok).toBe(false);
   });
 });
 

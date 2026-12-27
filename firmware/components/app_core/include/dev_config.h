@@ -30,6 +30,9 @@ typedef struct {
     bool             ota_beta;
 } dev_config_t;
 
+/** Teto de limite + histerese: acima disso o alerta de nível baixo quase nunca rearma. */
+#define DEV_CFG_MAX_REARM_PCT 95.0f
+
 typedef enum {
     DEV_CFG_OK = 0,
     DEV_CFG_ERR_JSON,
