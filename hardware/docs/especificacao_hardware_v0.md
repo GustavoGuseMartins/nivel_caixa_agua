@@ -30,17 +30,17 @@ Antes de gerar os Gerbers finais, confirmar ou padronizar dois pontos que exigem
 ### Justificativa das Escolhas de Componentes (Não Substituir Sem Motivo)
 - **`ESP32-C3-WROOM-02-N4` (4 MB Flash, 400 KB SRAM):** escolhido em vez do `ESP32-C2` (SRAM insuficiente para BLE + Wi-Fi + TLS + OTA e sem USB nativa), em vez de `STM32` (sem Wi-Fi integrado) e em vez do `MINI-1` (pads inferiores exigem montagem *Standard* mais cara na JLCPCB).
 - **`A02YYUW` (IP67, UART 3,3 V):** escolhido em vez de `HC-SR04` aberto, pois umidade interna (~100%) e condensação na tampa oxidam cápsulas abertas em poucos dias.
-- **`AMS1117-3.3` (SOT-223, 1 A):** fornece folga para picos de até ~350 mA do rádio Wi-Fi, com operação de -40 °C a +125 °C e classificação *Basic* na JLCPCB.
+- **`TLV1117LV33DCYR` (SOT-223, 1 A):** substitui o `AMS1117-3.3` na Rev 1.1. Queda máxima de 0,7 V a 1 A e estável com capacitor cerâmico; o `AMS1117` pede tântalo de 22 µF. Mesma pinagem. Entrada de no máximo 5,5 V. *Extended* na JLCPCB.
 
 ### Arquitetura em Blocos
 
 | Bloco | Entrada / Origem | Circuito / Componentes | Saída / Destino |
 |---|---|---|---|
 | **Entrada USB-C** | Fonte externa 5 V / PC (debug) | `J1` (`TYPE-C-31-M-12`), `R1`/`R2` (`5,1 kΩ` em CC1/CC2 → GND), `U2` (`USBLC6-2SC6`) | `VBUS` protegido + `USB_D+`/`USB_D-` → `GPIO19`/`GPIO18` |
-| **Proteção e Regulação 3,3 V** | `VBUS` (5 V) | `F1` (PTC 750 mA / 16 V), `U2` (VBUS clamp), `C5` (`10 µF 25 V`), `U3` (`AMS1117-3.3`), `C6`/`C7` (`2× 10 µF 25 V`) + `C1` (`100 nF`) | Rail `+3V3` estável para MCU, sensor e tampa |
+| **Proteção e Regulação 3,3 V** | `VBUS` (5 V) | `F1` (PTC 750 mA / 16 V), `U2` (VBUS clamp), `C5` (`10 µF 25 V`), `U3` (`TLV1117LV33`), `C6`/`C7` (`2× 10 µF 25 V`) + `C1` (`100 nF`) | Rail `+3V3` estável para MCU e sensor |
 | **Núcleo MCU** | `+3V3` + USB nativa | `U1` (`ESP32-C3-WROOM-02-N4`), circuito de Reset (`EN`), botões `SW1` (Reset) e `SW2` (Boot), pull-ups de strapping | Controle geral, Wi-Fi/BLE, UART1, GPIO3/GPIO6 |
-| **Filtro Pi e Sensor** | `+3V3` + UART1 | `FB1` (Ferrite 600 Ω @ 100 MHz) + `C8` (`10 µF`) + `C2` (`100 nF`); `R7`/`R8` (`100 Ω`) + `U4` (`USBLC6-2SC6`) → `J2` | Conector `J2` (JST-PH 4P) para sensor `A02YYUW` |
-| **Interface da Tampa** | `+3V3`, `GPIO3`, `GPIO6`, `GND` | `R6` (`10 kΩ` pull-up em `GPIO3`), `R9` (`1 kΩ` ou `0 Ω` em `GPIO6`) → `J3` | Conector `J3` (JST-PH 4P) para botão externo NA e LED de status |
+| **Filtro Pi e Sensor** | `+3V3` (`R12`) ou `+5V` (`R13`, não montado) + UART1 | Chave `Q1`/`Q2` (`GPIO10`), `FB1` (Ferrite 600 Ω @ 100 MHz) + `C8` (`10 µF`) + `C2` (`100 nF`); `R7`/`R8` (`100 Ω`) + `U4` (`USBLC6-2SC6`) → `J2` | Conector `J2` (JST-PH 4P) para sensor `A02YYUW` |
+| **Interface da Tampa** | `GPIO3`, `GPIO6`, `GND` | `R6` (`10 kΩ` pull-up em `GPIO3`), `R18` (`1 kΩ` série), `R9` (`100 Ω` em `GPIO6`), `U5` (`USBLC6-2SC6`) → `J3` | Conector `J3` (JST-PH 4P) para botão externo NA e LED de status |
 
 ---
 
@@ -55,19 +55,21 @@ Esta tabela é compartilhada com a equipe/documento de software e **não deve se
 | **GPIO19** | USB D+ | Ligado ao `D+` de `J1` (USB-C) passando por `U2` (`USBLC6-2SC6`). Gravação e debug nativos. |
 | **GPIO4** | UART1 RX | Recebe `TX` do sensor `A02YYUW` (via `J2`), com resistor série `100 Ω` (`R7`) e proteção ESD `U4` (`USBLC6-2SC6`). Sem capacitor. |
 | **GPIO5** | UART1 TX | Envia sinal para `RX` do sensor `A02YYUW` (via `J2`), com resistor série `100 Ω` (`R8`) e proteção ESD `U4` (`USBLC6-2SC6`). Sem capacitor. |
-| **GPIO3** | Botão Externo (Tampa) | **Pino RTC obrigatório** (capaz de acordar o ESP32-C3 do *Deep Sleep*). Pull-up `10 kΩ` (`R6`) para `+3V3` + botão NA externo para `GND` via `J3`. |
-| **GPIO6** | LED de Status (Tampa) | Aciona LED externo via `J3` com `R9` (`1 kΩ` para LED comum; usar `0 Ω` ou `100 Ω` se o LED de painel 3–6 V já possuir resistor interno). |
+| **GPIO3** | Botão Externo (Tampa) | **Pino RTC obrigatório** (capaz de acordar o ESP32-C3 do *Deep Sleep*). Pull-up `10 kΩ` (`R6`) para `+3V3` + `R18` (`1 kΩ` em série) + botão NA externo para `GND` via `J3`, com ESD `U5`. |
+| **GPIO6** | LED de Status (Tampa) | Aciona LED externo via `J3` com `R9` (`100 Ω`), que serve para LED comum e para LED de painel 3–6 V com resistor interno. ESD `U5`. |
 | **GPIO9** | Botão BOOT (Interno) | *Strapping pin*: pull-up `10 kΩ` (`R5`) para `+3V3` + chave SMD `SW2` (Boot) para `GND` (gravação forçada). |
 | **GPIO8** | *Strapping pin* | Pull-up `10 kΩ` (`R4`) para `+3V3` para garantir boot estável. **Não ligar cargas ao GND.** |
 | **GPIO2** | *Strapping pin* | Manter livre / **não ligar cargas ao GND**. |
+| **GPIO10** | Liga/desliga o sensor | Pull-up `10 kΩ` (`R16`). Solto ou alto = sensor ligado; baixo = desligado. Ao desligar, pôr também `GPIO5` em nível baixo. |
+| **GPIO20 / GPIO21** | UART0 RX / TX | Pontos de teste `TP6` / `TP5`: console de reserva se a USB falhar. |
 | **GPIO7** *(opcional)* | LED interno `D1` | Atribuir aqui se `D1` for controlado por firmware; caso contrário, ligar `D1` como Power LED em `+3V3` via resistor dedicado. |
 
 ### Pinagem dos Conectores JST-PH 4P (`B4B-PH-SM4-TB`)
 - **`J2` (Sensor `A02YYUW`):** `VCC_SENSOR` (saída do Filtro Pi), `GND`, `SENSOR_TX` (→ `R7` → `GPIO4`), `SENSOR_RX` (← `R8` ← `GPIO5`). *A ordem exata dos pinos 1–4 deve espelhar o chicote físico do lote comprado.*
 - **`J3` (Tampa — Sugestão de Padronização):**
-  - Pino 1: `+3V3` (opcional / reserva para LED ativo-baixo ou alimentação auxiliar)
-  - Pino 2: `LED_OUT` (após `R9` vindo do `GPIO6`)
-  - Pino 3: `BTN_IN` (`GPIO3` com pull-up `R6` na PCB)
+  - Pino 1: sem conexão (o `+3V3` não sai da placa)
+  - Pino 2: `LED_OUT` (após `R9`, vindo do `GPIO6`)
+  - Pino 3: `BTN_IN` (via `R18` ao `GPIO3`, com pull-up `R6` na PCB)
   - Pino 4: `GND` (comum para botão NA e cátodo do LED)
 
 ---
@@ -75,9 +77,9 @@ Esta tabela é compartilhada com a equipe/documento de software e **não deve se
 ## 4. Regras Críticas de Filtragem, Ruído e Energia
 
 1. **Isolamento de Ruído Wi-Fi no Sensor:** alimentar o `VCC` de `J2` exclusivamente pela saída do **Filtro Pi** (`FB1` 600 Ω @ 100 MHz + `10 µF 25 V` + `100 nF 50 V X7R`), evitando que transientes de corrente do rádio (~350 mA) interfiram no estágio analógico interno do `A02YYUW`.
-2. **Desacoplamento Local:** posicionar os MLCC `100 nF 50 V X7R` (`C1–C4`) colados aos pinos de alimentação do `ESP32-C3`, do `AMS1117-3.3` e do conector `J2`.
-3. **Mitigação de *DC Bias*:** utilizar `2× 10 µF 25 V` (`C6`, `C7`) na saída do regulador `AMS1117-3.3` para preservar capacitância efetiva sob 3,3 V e segurar picos de transmissão sem *brownout*.
-4. **Dissipação Térmica do `AMS1117-3.3`:** prever área de cobre (*copper pour* + vias térmicas se necessário) conectada ao tab `VOUT` do encapsulamento SOT-223 para dissipar o calor de queda (5 V → 3,3 V) em ambiente fechado sob telhado.
+2. **Desacoplamento Local:** posicionar os MLCC `100 nF 50 V X7R` (`C1–C4`) colados aos pinos de alimentação do `ESP32-C3`, do `U3` e do conector `J2`. Pôr também `10 µF` (`C10`) ao lado do `C3`, junto do `ESP32-C3`.
+3. **Mitigação de *DC Bias*:** utilizar `2× 10 µF 25 V` (`C6`, `C7`) na saída do regulador `U3` para preservar capacitância efetiva sob 3,3 V e segurar picos de transmissão sem *brownout*.
+4. **Dissipação Térmica do `U3`:** área de cobre sólido no Top e no Bottom, com vias térmicas, conectada ao tab `VOUT` do encapsulamento SOT-223 para dissipar o calor de queda (5 V → 3,3 V) em ambiente fechado sob telhado.
 5. **Proteção de Entrada (`F1` + `U2`):** o fusível rearmável PTC de `750 mA` (*hold current*) foi dimensionado com folga térmica para não desarmar falsamente em temperaturas altas de forro/telhado.
 6. **Resistores CC1/CC2 da USB-C (`R1`, `R2`):** usar **dois resistores independentes de `5,1 kΩ` 1%** (um em `CC1` para `GND`, outro em `CC2` para `GND` — nunca compartilhar um único resistor entre ambos) para garantir negociação de 5 V em qualquer fonte USB-C PD ou cabo C-para-C.
 
@@ -87,26 +89,30 @@ Esta tabela é compartilhada com a equipe/documento de software e **não deve se
 
 ### 5.1 Componentes da PCB (Montagem SMT — JLCPCB Economic PCBA)
 
-*Reaproveitamento estratégico para minimizar taxas de Extended Parts: `USBLC6-2SC6` usado em `U2` e `U4`; `B4B-PH-SM4-TB` usado em `J2` e `J3`.*
+*A lista exata para o pedido é `production/bom_jlcpcb.csv`. Reaproveitamento estratégico para minimizar taxas de Extended Parts: `USBLC6-2SC6` usado em `U2`, `U4` e `U5`; `B4B-PH-SM4-TB` usado em `J2` e `J3`.*
 
 | Ref | Componente | Código LCSC | Categoria JLCPCB | Custo Unit. Est. | Observações |
 |---|---|---|---|---|---|
 | **U1** | `ESP32-C3-WROOM-02-N4` (4 MB) | `C2934560` | Extended | ~US$ 2,10–2,50 | -40 °C a +85 °C. Avaliar `-H4` (+105 °C, `C2944070`) se disponível em estoque. |
-| **U3** | `AMS1117-3.3` (SOT-223, 1 A) | `C6186` | **Basic** | ~US$ 0,18 | -40 °C a +125 °C. |
+| **U3** | `TLV1117LV33DCYR` (SOT-223, 1 A) | `C15578` | Extended | ~US$ 0,21 | Entrada máx. 5,5 V. |
 | **J1** | `TYPE-C-31-M-12` (16P SMD) | `C165948` | Extended | ~US$ 0,35 | Energia 5 V + dados USB D+/D-. |
 | **J2, J3** | `B4B-PH-SM4-TB(LF)(SN)` (2×) | `C160354` | Extended | ~US$ 0,56 (2×) | JST-PH 4P Vertical SMD (alternativa 90°: `C265102`). |
-| **U2, U4** | `USBLC6-2SC6` (SOT-23-6) (2×) | `C7519` | Extended | ~US$ 0,32 (2×) | Proteção ESD/TVS de baixa capacitância (~3,5 pF). |
+| **U2, U4, U5** | `USBLC6-2SC6` (SOT-23-6) (3×) | `C7519` | Extended | ~US$ 0,48 (3×) | Proteção ESD/TVS de baixa capacitância (~3,5 pF). |
 | **F1** | PTC 1206 750 mA / 16 V | `C56390104` | Extended | ~US$ 0,15 | *Hold* 750 mA com margem térmica. |
 | **FB1** | Ferrite Bead 600 Ω 0603 | `C1002` | **Basic** | ~US$ 0,02 | Filtro Pi de alimentação do sensor. |
 | **C1–C4** | MLCC `100 nF` 50 V X7R 0603 | `C14663` | **Basic** | ~US$ 0,05 | Desacoplamento local. |
-| **C5–C8** | MLCC `10 µF` 25 V X5R 0805 | `C15850` | **Basic** | ~US$ 0,18 | Bulk 5 V, saída 3,3 V (2×) e Filtro Pi. |
-| **C9** | MLCC `1 µF` 50 V X5R 0603 | `C15849` | **Basic** | ~US$ 0,02 | Delay de Reset (`EN`). |
+| **C5–C8, C10** | MLCC `10 µF` 25 V X5R 0805 (5×) | `C15850` | **Basic** | ~US$ 0,23 | Bulk 5 V, saída 3,3 V (2×), Filtro Pi e `ESP32-C3`. |
+| **C9, C11** | MLCC `1 µF` 50 V X5R 0603 (2×) | `C15849` | **Basic** | ~US$ 0,04 | Delay de Reset (`EN`) e partida suave do sensor. |
+| **Q1** | P-MOSFET `AO3401A` (SOT-23) | `C15127` | **Basic** | *(cotar)* | Chave de alimentação do sensor. |
+| **Q2** | N-MOSFET `2N7002` (SOT-23) | `C8545` | **Basic** | *(cotar)* | Aciona `Q1` a partir do `GPIO10`. |
 | **R1, R2** | Resistor `5,1 kΩ` 1% 0603 | `C23186` | **Basic** | ~US$ 0,02 | Obrigatório nos pinos CC1 e CC2 da USB-C. |
-| **R3–R6** | Resistor `10 kΩ` 1% 0603 | `C25804` | **Basic** | ~US$ 0,04 | Pull-ups (`EN`, `GPIO8`, `GPIO9`, `GPIO3`). |
-| **R7, R8** | Resistor `100 Ω` 1% 0603 | `C22775` | **Basic** | ~US$ 0,02 | Resistores série na UART (`TX`/`RX`). |
-| **R9** | Resistor `1 kΩ` 1% 0603 | `C21190` | **Basic** | ~US$ 0,01 | Limite de corrente do LED (ou `0 Ω` se LED de painel já possuir resistor interno). |
+| **R3–R6, R11, R15, R16** | Resistor `10 kΩ` 1% 0603 (7×) | `C25804` | **Basic** | ~US$ 0,07 | Pull-ups (`EN`, `GPIO8`, `GPIO9`, `GPIO3`, `GPIO2`, `GPIO10`) e porta do `Q1`. `R17`, mesma peça, fica sem montar. |
+| **R12** | Resistor `0 Ω` 0603 | `C21189` | **Basic** | *(cotar)* | Sensor em 3,3 V. `R13`, mesma peça (5 V), fica sem montar. |
+| **R14** | Resistor `100 kΩ` 1% 0603 | `C25803` | **Basic** | *(cotar)* | Porta do `Q1`. |
+| **R7–R9** | Resistor `100 Ω` 1% 0603 (3×) | `C22775` | **Basic** | ~US$ 0,03 | Série na UART (`TX`/`RX`) e no LED da tampa. |
+| **R10, R18** | Resistor `1 kΩ` 1% 0603 (2×) | `C21190` | **Basic** | ~US$ 0,02 | LED interno e série do botão da tampa. |
 | **SW1, SW2** | Chave táctil SMD `TS-1187A` | `C318884` | **Basic** | ~US$ 0,10 | Reset e Boot internos na PCB. |
-| **D1** | LED SMD 0603 (Basic) | *(estoque)* | **Basic** | ~US$ 0,02 | LED interno de debug/energia (validar estoque no dia do pedido). |
+| **D1** | LED SMD 0603 vermelho | `C2286` | **Basic** | ~US$ 0,02 | LED interno de debug/energia (validar estoque no dia do pedido). |
 
 > **Ação obrigatória no fechamento do pedido:** validar estoque atual e classificação (*Basic* vs. *Extended*) no catálogo da JLCPCB antes da compra.
 
@@ -114,9 +120,9 @@ Esta tabela é compartilhada com a equipe/documento de software e **não deve se
 
 | Item | Custo Médio (Varejo BR) | Notas de Engenharia e Otimização |
 |---|---|---|
-| **Sensor Ultrassônico IP67 `A02YYUW`** | R$ 115 (import.) a R$ 227 (BR) | Principal item de custo; compra em lote reduz drasticamente o valor unitário. |
+| **Sensor Ultrassônico IP67 `A02YYUW`** | R$ 115 (import.) a R$ 227 (BR) | Principal item de custo; compra em lote reduz drasticamente o valor unitário. Opera de **-15 a 60 °C**. |
 | **Caixa Hermética ABS IP65** | R$ 10 a R$ 25 | Tampa transparente permite usar LED SMD e eliminar o LED de painel externo. |
-| **Prensa-Cabos PG7 (par)** | R$ 5 a R$ 15 | Vedação da entrada USB-C/energia e saída do cabo do sensor. |
+| **Prensa-Cabos PG7 (par)** | R$ 5 a R$ 15 | Aceita cabo de 3 a 6,5 mm e **não passa conector montado**. Para o USB-C, usar modelo bipartido ou com inserto cortado. |
 | **Botão Push-Button 12 mm IP65 (`PBS-33B`)** | R$ 4 a R$ 5 | Botão NA montado na tampa para BLE e *Deep Sleep*. |
 | **LED de Painel 6 mm IP67 (3–6 V)** | R$ 10 a R$ 16 | Opcional caso a caixa possua tampa transparente. |
 | **Fonte 5 V 2 A + Cabo USB-C** | R$ 35 a R$ 65 | Fonte com cabo USB-C fixo cai para ~R$ 25–35 no atacado. |
@@ -138,7 +144,7 @@ Esta tabela é compartilhada com a equipe/documento de software e **não deve se
    - `U4` (`USBLC6`) e `R7`/`R8` próximos a `J2`.
    - `C1–C4` colados aos respectivos pinos de alimentação.
    - Furos de fixação compatíveis com a caixa hermética ABS escolhida (com folga de cobre ao redor dos parafusos).
-4. **Serigrafia (Silkscreen):** rotular claramente `J1 (5V USB-C)`, `J2 (A02YYUW: VCC/GND/TX/RX)`, `J3 (TAMPA: 3V3/LED/BTN/GND)`, `SW1 (RST)`, `SW2 (BOOT)` e identificação da revisão (`Monitor-Nivel-V0 Rev1.0`).
+4. **Serigrafia (Silkscreen):** rotular claramente `J1 (5V USB-C)`, `J2 (A02YYUW: VCC/GND/TX/RX)`, `J3 (TAMPA: NC/LED/BTN/GND)`, `SW1 (RST)`, `SW2 (BOOT)` e identificação da revisão (`Monitor-Nivel-V0 Rev1.1`).
 5. **Revisão 3D Obrigatória:** antes do pagamento na JLCPCB, inspecionar o **3D Placement Preview** verificando rigorosamente a orientação/pino 1 de `J1` (USB-C), `J2`/`J3` (JST-PH), `U2`/`U4` (`USBLC6-2SC6`) e `U1`.
 
 ---
@@ -150,6 +156,7 @@ Esta tabela é compartilhada com a equipe/documento de software e **não deve se
 - **Caixa Hermética:** ABS **IP65/IP67** instalada **fora** do reservatório. Nunca usar caixa metálica (atenua o sinal Wi-Fi).
 - **Entrada de Cabos:** instalar os prensa-cabos **PG7 voltados para baixo** com curva de gotejamento (*drip loop*) nos cabos de energia e sensor.
 - **Condensação e Corrosão:** avaliar inclusão de **válvula equalizadora de pressão IP68** na caixa hermética (reduz condensação por variação térmica dia/noite) e usar ferragens de fixação em **aço inox 304/316**.
+- **Limite de calor do sensor:** o `A02YYUW` opera até **60 °C**, menos que o resto da placa. É a peça mais sensível ao calor do telhado: evitar sol direto na tampa e registrar a temperatura no teste em campo.
 - **Montagem do Sensor `A02YYUW` na Tampa:**
   - Posicionar centralizado na tampa e **perpendicular à lâmina d'água** (evita reflexões falsas do cone de ~60° nas paredes ou na boia).
   - Manter afastado do cano de entrada de água (evita interferência por espuma e turbulência).

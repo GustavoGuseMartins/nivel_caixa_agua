@@ -285,11 +285,27 @@
       },
       {
         "netclass": "Power",
-        "pattern": "+3V3_SENS"
+        "pattern": "VSENS"
       },
       {
         "netclass": "Power",
-        "pattern": "/+3V3_SENS"
+        "pattern": "/VSENS"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "SENS_SRC"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "/SENS_SRC"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "SENS_SW"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "/SENS_SW"
       },
       {
         "netclass": "GND",

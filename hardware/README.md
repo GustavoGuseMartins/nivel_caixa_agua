@@ -15,11 +15,14 @@ hardware/
 │       ├── expected_nets.json                    # mapa de redes esperado (gerado)
 │       ├── gen_pcb.py                            # gera a PCB (posição, zonas, rotas)
 │       ├── monitor_nivel_v0.ses                  # roteamento salvo do Freerouting
-│       └── check_pcb.py                          # confere PCB × esquemático + DRC
+│       ├── check_pcb.py                          # confere PCB × esquemático + DRC
+│       └── gen_production.py                     # gera BOM e CPL da JLCPCB
 ├── docs/
 │   ├── monitor_nivel_v0_esquematico.pdf          # esquemático em PDF
 │   └── monitor_nivel_v0_pcb_top/bottom.png       # prévia do layout
-└── production/                                   # Gerber/BOM/CPL (futuro)
+└── production/
+    ├── bom_jlcpcb.csv                            # lista de peças para a JLCPCB
+    └── cpl_jlcpcb.csv                            # posições para a montagem
 ```
 
 ## Como abrir
@@ -55,32 +58,77 @@ python3 hardware/kicad/tools/check_netlist.py /tmp/net.net
 > momento em que você começar a mexer no KiCad, abandone o script (ou faça as
 > mudanças nos dois lugares).
 
-O verificador confere as 22 redes e as regras do projeto: nenhum capacitor nas
-linhas UART, CC1/CC2 com resistores independentes de 5,1 k e pull-ups em
-`EN`/`GPIO8`/`GPIO9`/`GPIO3`/`GPIO2`. **Rode também o ERC no KiCad**: o
-`kicad-cli` 7 não tem ERC.
+O verificador confere as 30 redes e as regras do projeto: nenhum capacitor nas
+linhas UART, CC1/CC2 com resistores independentes de 5,1 k, pull-ups em
+`EN`/`GPIO8`/`GPIO9`/`GPIO3`/`GPIO2`, 10 µF junto do U1, `+3V3` fora dos cabos e
+só uma opção de alimentação do sensor montada.
+
+O `kicad-cli` 7 não tem ERC. Com o KiCad 8 ou mais novo:
+
+```bash
+kicad-cli sch erc --severity-all -o /tmp/erc.rpt hardware/kicad/monitor_nivel_v0.kicad_sch
+```
+
+Na Rev 1.1 o ERC do KiCad 9.0.8 deu 0 erros. Os 76 avisos são todos
+`lib_symbol_mismatch`: os símbolos vêm da biblioteca do KiCad 7.
 
 ## Mapa de redes (resumo)
 
 | Rede | Ligações |
 |---|---|
 | `VBUS` | J1 VBUS → F1 (PTC) |
-| `+5V` | F1 → U2.VBUS, C5, U3.VI |
-| `+3V3` | U3.VO, C1, C6, C7, U1.3V3, C3, pull-ups, FB1, J3.1 |
-| `+3V3_SENS` | FB1 → C8, C2, C4, U4.VBUS, J2.1 |
+| `+5V` | F1 → U2.VBUS, C5, U3.VI, R13 (não montado), TP1 |
+| `+3V3` | U3.VO, C1, C6, C7, U1.3V3, C3, C10, pull-ups, R12, U5.VBUS, TP2 |
+| `SENS_SRC` | R12 (de `+3V3`) ou R13 (de `+5V`) → Q1, R14, C11 |
+| `SENS_SW` | Q1 → FB1 |
+| `VSENS` | FB1 → C8, C2, C4, U4.VBUS, J2.1 |
+| `SENS_EN` (GPIO10) | R16 10 k pull-up, Q2 |
 | `USB_DP` / `USB_DN` | J1 D+/D- ↔ U2 ↔ GPIO19 / GPIO18 |
 | `CC1` / `CC2` | J1 → R1 / R2 (5,1 k) → GND |
-| `UART1_RX` (GPIO4) | R7 100 Ω ↔ `SENS_TX` (J2.4, U4) |
+| `UART1_RX` (GPIO4) | R7 100 Ω ↔ `SENS_TX` (J2.4, U4); R17 para o GND (não montado) |
 | `UART1_TX` (GPIO5) | R8 100 Ω ↔ `SENS_RX` (J2.3, U4) |
-| `EN` | R3 10 k, C9 1 µF, SW1 |
+| `EN` | R3 10 k, C9 1 µF, SW1, TP4 |
+| `U0TXD` / `U0RXD` | GPIO21 / GPIO20 → TP5 / TP6 (console de reserva) |
 | `BOOT` (GPIO9) | R5 10 k, SW2 |
 | `GPIO8_STRAP` / `GPIO2_STRAP` | R4 / R11 10 k pull-up |
-| `BTN_TAMPA` (GPIO3) | R6 10 k pull-up, J3.3 |
-| `LED_STATUS` (GPIO6) | R9 → `LED_OUT` → J3.2 |
+| `BTN_TAMPA` (GPIO3) | R6 10 k pull-up, R18 1 k → `BTN_IN` (J3.3, U5) |
+| `LED_STATUS` (GPIO6) | R9 100 Ω → `LED_OUT` (J3.2, U5) |
 | `LED_DBG` (GPIO7) | R10 1 k → D1 → GND |
 
-Sem conexão (NC): IO0, IO1, IO10, RXD0/IO20, TXD0/IO21 e SBU1/SBU2. Os pads
+Sem conexão (NC): IO0, IO1, J3.1 e SBU1/SBU2. Os pads
 de fixação (MP) de J2/J3 vão ao GND.
+
+## O que mudou na Rev 1.1
+
+| Mudança | Motivo |
+|---|---|
+| U3: `AMS1117-3.3` → `TLV1117LV33DCYR` (`C15578`) | Queda máxima de 0,7 V a 1 A e estável com cerâmico. Mesma pinagem. **Entrada de no máximo 5,5 V** |
+| C10, 10 µF, ao lado do C3 | Reserva local para os picos de Wi-Fi |
+| R12/R13, 0 Ω | Escolhem o sensor em 3,3 V (R12, padrão) ou 5 V (R13, não montado) |
+| Q1, Q2, R14, R15, R16, C11 | O GPIO10 desliga e religa o sensor se ele travar |
+| R17 (não montado) | Divisor, caso o TX do sensor seja de 5 V |
+| J3.1 aberto, R18, U5 | O `+3V3` não vai mais para o cabo; botão e LED com resistor em série e ESD |
+| R9: 1 k → 100 Ω | Serve para LED comum e para LED de painel com resistor interno |
+| TP1 a TP6 | 5 V, 3,3 V, GND, EN, TX0 e RX0 |
+| Tab do U3 em cobre sólido, 20 vias e ilha de `+3V3` no Bottom | Dissipação |
+
+### Alimentação do sensor
+
+O `A02YYUW` trabalha de 3,3 a 5 V, então em 3,3 V está no limite mínimo. Para
+passar a 5 V:
+
+1. Meça o TX do sensor alimentado em 5 V, fora da placa. O ESP32-C3 não aceita
+   5 V no pino.
+2. Retire R12 e monte R13. **Nunca os dois juntos**: isso liga o 5 V ao `+3V3`.
+3. Se o TX for de 5 V, monte também R17 (10 k) e troque R7 por 5,1 k. O GPIO4
+   recebe cerca de 3,3 V.
+
+### Desligar o sensor (GPIO10)
+
+O sensor fica **ligado** com o GPIO10 solto ou em nível alto, então o firmware
+atual funciona sem mudança. Para religar um sensor travado: ponha o GPIO5 (TX)
+em nível baixo, o GPIO10 em nível baixo por pelo menos 1 s e volte os dois. Sem
+baixar o GPIO5, o sensor continua recebendo energia pelo pino RX.
 
 ## Decisões tomadas neste esquemático (revisar)
 
@@ -122,7 +170,7 @@ Classes de rede (ficam no `.kicad_pro`):
 | Classe | Redes | Trilha | Folga |
 |---|---|---|---|
 | Default | sinais | 0,25 mm | 0,2 mm |
-| Power | `VBUS`, `+5V`, `+3V3`, `+3V3_SENS` | 0,5 mm | 0,2 mm |
+| Power | `VBUS`, `+5V`, `+3V3`, `VSENS`, `SENS_SRC`, `SENS_SW` | 0,5 mm | 0,2 mm |
 | GND | `GND` | 0,4 mm | 0,2 mm |
 | USB | `USB_DP`, `USB_DN` | 0,2 mm | 0,15 mm |
 
@@ -144,9 +192,14 @@ do D- atrás do USB-C.
   encosta na máscara.
 - **J2 (sensor)** na borda esquerda, com **U4**, **R7/R8** e os capacitores do
   filtro Pi (**C2/C4/C8**, **FB1**) colados nele. **J3 (tampa)** na borda direita.
-- **F1 → C5 → U3** na parte de baixo. O tab do **U3** (`+3V3`) tem uma área de
-  cobre de 7 × 7 mm no Top (zona `U3_DISSIPACAO`) para dissipar a queda 5 V → 3,3 V.
-- **C3** colado ao pino 3V3 do U1; **R3/C9** e **SW1** no `EN`; **R4/R5** e
+- **F1 → C5 → U3** na parte de baixo. O tab do **U3** (`+3V3`) liga em cobre
+  sólido a uma área de 11 × 12 mm no Top (`U3_DISSIPACAO`) e, por 20 vias, a uma
+  ilha de 8,6 × 12 mm no Bottom (`U3_DISSIPACAO_B`). O GND de **C1/C6/C7** fica
+  fora dessa área, direto no plano.
+- **Chave do sensor** (**R12/R13**, **Q1**, **Q2**) à direita do **FB1**.
+- **U5**, **R9** e **R18** colados no **J3**. **TP3/TP5/TP6** (GND, TX0, RX0)
+  juntos na borda direita, para ligar um conversor USB-serial.
+- **C3** e **C10** colados ao pino 3V3 do U1; **R3/C9** e **SW1** no `EN`; **R4/R5** e
   **SW2** nos strappings; **R6/R11** à direita do módulo, junto do `GPIO3`/`GPIO2`.
 
 ### Roteamento
@@ -157,9 +210,13 @@ do D- atrás do USB-C.
   uma via atrás dos pads e volta ao Top entre as trilhas. O GND e o VBUS do U2
   ficam presos entre D+ e D- e saem por vias.
 - **Restante pelo Freerouting 1.9**, com o GND do Bottom passado como plano.
-  O Bottom ficou quase inteiro de GND: cerca de 117 mm de trilha, a maior parte
-  de `+3V3` e `LED_STATUS` atravessando para a direita, mais trechos curtos de
-  `UART1_TX`, `+5V`, `VBUS` e do cruzamento do D-.
+  O Bottom ficou quase inteiro de GND: cerca de 145 mm de trilha, a maior parte
+  de `+3V3`, `+5V` e `LED_STATUS`, mais trechos curtos de `UART1_TX`, `VBUS`,
+  UART0 e do cruzamento do D-.
+- **J3 → U5 pré-roteado** (`preroute_tampa`), para o surto do cabo passar pelo
+  USBLC6 antes dos resistores.
+- **Costura de GND**: 81 vias em grade de 4 mm (`add_gnd_stitching`), postas
+  depois do roteamento, unem os planos do Top e do Bottom.
 - **GND** em zona nas duas camadas, com alívio térmico (a blindagem do J1 liga
   direto). Ilhas sem conexão são removidas.
 
@@ -173,8 +230,12 @@ do D- atrás do USB-C.
 /usr/bin/python3 hardware/kicad/tools/check_pcb.py
 ```
 
+```bash
+/usr/bin/python3 hardware/kicad/tools/gen_production.py
+```
+
 O primeiro comando refaz a placa a partir da netlist do esquemático e reaplica
-o roteamento salvo. Para rotear do zero (depois de mudar o posicionamento),
+o roteamento salvo. O último gera BOM e CPL em `production/`. Para rotear do zero (depois de mudar o posicionamento),
 baixe o [Freerouting 1.9.0](https://github.com/freerouting/freerouting/releases/tag/v1.9.0)
 (precisa de Java 17+; sem tela, o script usa `xvfb-run`) e rode:
 
@@ -203,21 +264,22 @@ existe em outros Pythons. Fora da GUI, o script define `KICAD7_FOOTPRINT_DIR`
       (hoje segue o padrão DFRobot). Se mudar, só o roteamento do J2 é afetado.
 - [ ] **Furos de fixação e tamanho da placa**: ajustar à caixa hermética escolhida.
 - [ ] **Revisão manual das rotas automáticas**: o Freerouting deixou alguns
-      desvios que podem ser limpos à mão (por exemplo, o laço entre `R3` e `C9`
-      e a via de `+5V` entre os pads do `F1`).
-- [ ] **Vias térmicas no U3**, se a bancada mostrar aquecimento (hoje só cobre no Top).
-- [ ] **ERC e DRC no KiCad** com a GUI, **3D Viewer** e o plugin
-      `kicad-jlcpcb-tools` para Gerber/BOM/CPL e correção de rotação.
-- [ ] Os códigos LCSC da seção abaixo continuam valendo.
+      desvios que podem ser limpos à mão (por exemplo, o laço de `+3V3` em volta
+      do `C9` e o caminho longo do `+5V` até o `R13`).
+- [ ] **Prensa-cabos**: um cabo com conector não passa no PG7 (3 a 6,5 mm). No
+      sensor, dá para soltar os terminais do housing JST-PH, passar os fios e
+      encaixar de novo. No USB-C, escolher prensa-cabo bipartido ou com inserto
+      de borracha cortado, que aceite o cabo já montado.
+- [ ] **Antena**: há placa sob a antena, e a Espressif prefere a antena para
+      fora. Aceito no protótipo; medir o sinal Wi-Fi dentro da caixa.
+- [ ] **Gerbers e furação**: gerar só depois de fechar caixa, furos e contorno.
+- [ ] **Rotação no CPL**: `cpl_jlcpcb.csv` usa os ângulos do KiCad. Conferir o
+      pino 1 de J1 a J3, U1 a U5, Q1, Q2 e D1 no *3D Placement Preview*.
 
 ## Pontos para conferir antes do pedido
 
-- **Códigos LCSC**: `C56390104` (F1) parece inválido, porque os códigos LCSC
-  costumam ter até 7 dígitos. Confira também `C15849` (C9: confirmar se é
-  0603/50 V), `C160354` (B4B-PH-SM4-TB) e `C2286` (D1, LED 0603 vermelho
-  Basic, sugestão minha).
-- **AMS1117 com MLCC**: alguns datasheets pedem tantalum de 22 µF na saída.
-  2× 10 µF de cerâmica funcionam na maioria dos clones, mas valide a
-  estabilidade na bancada (ripple e oscilação em `+3V3` durante TX Wi-Fi).
-- **ESD na J3** (botão/LED da tampa): o cabo externo não tem proteção. Se
-  quiser, coloque um resistor série de 1 k no GPIO3 (Basic) ou um TVS.
+- **Códigos LCSC**: conferidos em 2026-12-26 na LCSC/JLCPCB os de U3, F1, J2/J3,
+  FB1, C9/C11, D1, Q1 e Q2. `C56390104` (F1) existe: JDTfuse 1206L075/16J, 750 mA/16 V.
+  Estoque e classe *Basic*/*Extended* mudam: confira no dia do pedido.
+- **`+3V3` na bancada**: medir a ondulação durante a transmissão Wi-Fi.
+- **Fonte**: usar só fonte USB de 5 V. O U3 aceita no máximo 5,5 V na entrada.
