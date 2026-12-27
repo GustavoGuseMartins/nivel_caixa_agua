@@ -1,7 +1,7 @@
 import type { DeviceConfig, DeviceSummary, TelemetryPoint } from '@/lib/api/types';
-import { chartGeometry } from '@/lib/chart';
-import { ABNORMAL_DROP_HELP, fromForm, toForm } from '@/lib/configForm';
-import { configPending, deviceHealth, formatPct, timeAgo } from '@/lib/format';
+import { chartGeometry, RANGES } from '@/lib/chart';
+import { ABNORMAL_DROP_HELP, fromForm, mergeForm, toForm } from '@/lib/configForm';
+import { configPending, deviceHealth, formatPct, mmToCmText, parseCmToMm, readingIsStale, timeAgo } from '@/lib/format';
 
 const base: DeviceConfig = {
   config_version: 3,
@@ -22,7 +22,7 @@ describe('formulário de configuração', () => {
   });
 
   it('monta geometria e preserva campos não editados', () => {
-    const f = { ...toForm(base), geometry: 'frustum' as const, a_mm: '950', b_mm: '1230', nominal_liters: '1000', abnormal_enabled: true };
+    const f = { ...toForm(base), geometry: 'frustum' as const, a_cm: '95', b_cm: '123', nominal_liters: '1000', abnormal_enabled: true };
     const r = fromForm(base, f);
     expect(r.config).toMatchObject({
       config_version: 3,
@@ -35,22 +35,46 @@ describe('formulário de configuração', () => {
   it('valida as regras do backend com mensagens em pt-BR', () => {
     const r = fromForm(base, {
       ...toForm(base),
-      d_empty_mm: '200',
-      d_full_mm: '1000',
+      d_empty_cm: '20',
+      d_full_cm: '100',
       report_interval_min: '5',
       measure_interval_s: '301',
       night_start: '25:00',
       geometry: 'rectangular',
-      a_mm: '1000',
-      b_mm: '',
+      a_cm: '100',
+      b_cm: '',
     });
     expect(r.config).toBeUndefined();
-    expect(r.errors.d_empty_mm).toContain('maior');
+    expect(r.errors.d_empty_cm).toContain('maior');
     expect(r.errors.measure_interval_s).toBeDefined();
     expect(r.errors.night_start).toBe('Use o formato HH:MM.');
-    expect(r.errors.b_mm).toBeDefined();
+    expect(r.errors.b_cm).toBeDefined();
     const r2 = fromForm(base, { ...toForm(base), measure_interval_s: '300', report_interval_min: '4' });
     expect(r2.errors.report_interval_min).toBeDefined();
+  });
+
+  it('altura útil mínima de 10 cm e alerta que consegue rearmar', () => {
+    const f = toForm(base);
+    expect(fromForm(base, { ...f, d_empty_cm: '30', d_full_cm: '20,1' }).errors.d_empty_cm).toContain('10 cm');
+    expect(fromForm(base, { ...f, d_empty_cm: '30', d_full_cm: '20' }).errors).toEqual({});
+    expect(fromForm(base, { ...f, low_level_threshold_pct: '90', hysteresis_pct: '6' }).errors.hysteresis_pct).toContain('95');
+    expect(fromForm(base, { ...f, low_level_threshold_pct: '90', hysteresis_pct: '5' }).errors).toEqual({});
+  });
+
+  it('centímetros na tela, milímetros no contrato', () => {
+    expect(parseCmToMm('41,3')).toBe(413);
+    expect(parseCmToMm(' 100.5 ')).toBe(1005);
+    expect(parseCmToMm('')).toBeNaN();
+    expect(parseCmToMm('1e3')).toBeNaN();
+    expect(mmToCmText(1234)).toBe('123,4');
+    for (const mm of [50, 413, 1005, 4500]) expect(parseCmToMm(mmToCmText(mm))).toBe(mm);
+  });
+
+  it('conflito: mantém a mudança do outro celular e a deste', () => {
+    const other = { ...base, config_version: 4, low_level_threshold_pct: 30 };
+    const mine = { ...toForm(base), d_empty_cm: '120' };
+    const merged = fromForm(other, mergeForm(base, mine, other)).config;
+    expect(merged).toMatchObject({ config_version: 4, low_level_threshold_pct: 30, calibration: { d_empty_mm: 1200, d_full_mm: 200 } });
   });
 
   it('texto do alerta noturno não promete detectar vazamento', () => {
@@ -80,6 +104,12 @@ describe('gráfico', () => {
     );
     expect(g.line).toBe('M0 4 L100 54 M300 104 L400 104');
     expect(g.dots).toEqual([]);
+  });
+
+  it('período sem dados quebra a linha', () => {
+    const pts = [p('2026-03-10T00:00:00Z', 50), p('2026-03-10T00:15:00Z', 50), p('2026-03-10T03:00:00Z', 50), p('2026-03-10T03:30:00Z', 50)];
+    const g = chartGeometry(pts, from, to, { width: 400, height: 108, maxGapMs: RANGES['24h'].gapMs });
+    expect(g.line).toBe('M0 54 L25 54 M300 54 L350 54');
   });
 
   it('ponto isolado vira círculo; faixa usa mínimo e máximo', () => {
@@ -129,6 +159,14 @@ describe('formatação', () => {
     expect(deviceHealth(dev({ config_error: 'INVALID_CALIBRATION' })).tone).toBe('warn');
     expect(deviceHealth(dev({ level_pct: 15 }), 20)).toEqual({ label: 'Nível baixo', tone: 'warn' });
     expect(deviceHealth(dev()).tone).toBe('ok');
+  });
+
+  it('leitura antiga ou de monitor sem conexão não vale como nível atual', () => {
+    const now = Date.parse('2026-03-10T12:00:00Z');
+    expect(readingIsStale(dev(), now)).toBe(false);
+    expect(readingIsStale(dev({ online: false }), now)).toBe(true);
+    expect(readingIsStale(dev({ last_reading_at: '2026-03-10T10:30:00Z' }), now)).toBe(true);
+    expect(readingIsStale(dev({ online: false, level_pct: null }), now)).toBe(false);
   });
 
   it('config pendente até o ack', () => {

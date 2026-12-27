@@ -15,16 +15,18 @@ export function LevelChart({
   from,
   to,
   lowThresholdPct,
+  maxGapMs,
 }: {
   points: TelemetryPoint[];
   from: number;
   to: number;
   lowThresholdPct?: number;
+  maxGapMs?: number;
 }) {
   const [width, setWidth] = useState(0);
   const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
   const plotW = Math.max(0, width - LEFT);
-  const g = chartGeometry(points, from, to, { width: plotW, height: H });
+  const g = chartGeometry(points, from, to, { width: plotW, height: H, maxGapMs });
   const y = (pct: number) => 4 + (1 - pct / 100) * (H - 8);
   const hasData = points.some((p) => p.level_pct !== null);
 

@@ -24,6 +24,7 @@ void sp_burst_config_default(sp_burst_config_t *cfg)
     cfg->min_valid_samples = 9;
     cfg->trim_fraction = 0.2f;
     cfg->outlier_mm = 80;
+    cfg->min_consensus = 0.6f;
 }
 
 static void sort_u16(uint16_t *v, size_t n)
@@ -88,9 +89,9 @@ sp_burst_result_t sp_burst_process(const sp_burst_config_t *cfg,
     sort_u16(buf, m);
     r.median_mm = median_sorted(buf, m);
 
-    /* Rejeição de outliers em torno da mediana (reflexões, eco na boia).
-     * Só é aplicada se sobrarem amostras suficientes; senão a rajada é
-     * muito dispersa e confiamos apenas na média aparada. */
+    /* Só as amostras próximas da mediana valem (o resto é reflexão, eco na
+     * boia). Se forem poucas, a rajada está dividida entre ecos e a média
+     * seria uma distância que não existe: a leitura não é confiável. */
     if (cfg->outlier_mm > 0) {
         uint16_t kept[SP_BURST_MAX_SAMPLES];
         size_t k = 0;
@@ -100,10 +101,13 @@ sp_burst_result_t sp_burst_process(const sp_burst_config_t *cfg,
                 kept[k++] = buf[i];
             }
         }
-        if (k >= min_valid) {
-            memcpy(buf, kept, k * sizeof(buf[0]));
-            m = k; /* continua ordenado */
+        if (k < min_valid || (float)k < cfg->min_consensus * (float)m) {
+            r.no_consensus = true;
+            r.status = SP_SENSOR_OUT_OF_RANGE;
+            return r;
         }
+        memcpy(buf, kept, k * sizeof(buf[0]));
+        m = k; /* continua ordenado */
     }
 
     /* Média aparada. */

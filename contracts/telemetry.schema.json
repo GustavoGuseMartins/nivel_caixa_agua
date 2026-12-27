@@ -37,6 +37,7 @@
     },
     "sensor_status": {
       "type": "string",
+      "description": "OUT_OF_RANGE: fora do alcance do sensor, além do fundo da caixa (d_empty_mm + margem) ou rajada dividida entre ecos diferentes.",
       "enum": ["OK", "SENSOR_TIMEOUT", "CHECKSUM_ERROR", "OUT_OF_RANGE"]
     },
     "fw_version": {

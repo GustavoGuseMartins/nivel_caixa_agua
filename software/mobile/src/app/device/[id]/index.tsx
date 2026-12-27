@@ -9,13 +9,16 @@ import { colors, space } from '@/components/theme';
 import { Banner, Button, Card, Dot, Loading, P, Segmented } from '@/components/ui';
 import type { Command } from '@/lib/api/types';
 import { RANGES, type RangeKey } from '@/lib/chart';
-import { configPending, deviceHealth, formatDateTime, signalLabel, timeAgo } from '@/lib/format';
+import { configPending, deviceHealth, formatDateTime, readingIsStale, signalLabel, timeAgo } from '@/lib/format';
+import { clearPendingSetup, usePendingSetup } from '@/lib/pendingSetup';
 import { errorMessage, useSession } from '@/lib/session';
 
 export default function DeviceScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { api } = useSession();
   const qc = useQueryClient();
+  const setup = usePendingSetup(api, id);
+  const confirmSetup = useMutation({ mutationFn: setup.sync });
   const [range, setRange] = useState<RangeKey>('24h');
 
   const device = useQuery({ queryKey: ['device', id], queryFn: () => api.getDevice(id), refetchInterval: 30_000 });
@@ -50,6 +53,7 @@ export default function DeviceScreen() {
   const remove = useMutation({
     mutationFn: () => api.deleteDevice(id),
     onSuccess: async () => {
+      await clearPendingSetup(id);
       await qc.invalidateQueries({ queryKey: ['devices'] });
       router.back();
     },
@@ -86,8 +90,23 @@ export default function DeviceScreen() {
     >
       <Stack.Screen options={{ title: d.name }} />
 
+      {setup.pending && (
+        <Card style={{ gap: space.sm }}>
+          <Banner tone="warn">
+            As medidas desta caixa ainda não foram salvas no servidor. Até lá, a porcentagem e os alertas podem estar errados.
+          </Banner>
+          {confirmSetup.error && <P muted>{errorMessage(confirmSetup.error)}</P>}
+          <Button title="Salvar as medidas agora" onPress={() => confirmSetup.mutate()} loading={confirmSetup.isPending} />
+        </Card>
+      )}
+
       <Card>
-        <LevelGauge levelPct={d.level_pct} volumeL={d.volume_l} lowThresholdPct={low} />
+        <LevelGauge
+          levelPct={d.level_pct}
+          volumeL={d.volume_l}
+          lowThresholdPct={low}
+          staleSince={readingIsStale(d) ? timeAgo(d.last_reading_at) : undefined}
+        />
         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: space.md }}>
           <Dot tone={health.tone} />
           <Text style={{ color: colors.muted, flexShrink: 1 }}>{health.label}</Text>
@@ -108,7 +127,7 @@ export default function DeviceScreen() {
           ) : history.error ? (
             <Banner>{errorMessage(history.error)}</Banner>
           ) : (
-            <LevelChart points={history.data?.points ?? []} from={window.from} to={window.to} lowThresholdPct={low} />
+            <LevelChart points={history.data?.points ?? []} from={window.from} to={window.to} lowThresholdPct={low} maxGapMs={RANGES[range].gapMs} />
           )}
         </View>
       </Card>

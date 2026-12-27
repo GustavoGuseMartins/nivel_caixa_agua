@@ -57,6 +57,9 @@ dev_config_err_t dev_config_validate(const dev_config_t *c)
         !in_range_f(c->rapid_drop_threshold_pct, 0, 100)) {
         return DEV_CFG_ERR_RANGE;
     }
+    if (c->low_level_threshold_pct + c->hysteresis_pct > DEV_CFG_MAX_REARM_PCT) {
+        return DEV_CFG_ERR_RANGE;
+    }
     if (c->measure_interval_s > c->report_interval_s) {
         return DEV_CFG_ERR_RANGE;
     }

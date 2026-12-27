@@ -46,13 +46,13 @@ especificação original (`software_monitor_nivel_v0.md`) e as questões em aber
 | Componente | Conteúdo | Depende de hardware? |
 |---|---|---|
 | `components/signal_processing` | Rajada (faixa → mediana → outliers → média aparada), Kalman/EMA, nível %, volume, eventos locais | **Não** (C99, testado em host) |
-| `components/app_core` | Máquina de estados do botão, agendador de envio (banda morta/heartbeat), backoff, JSON da telemetria, parser da config remota, semver | **Não** (testado em host) |
+| `components/app_core` | Máquina de estados do botão, agendador de envio (banda morta/heartbeat), backoff, JSON da telemetria, parser da config remota, semver, estado do pareamento (`prov_fsm`) | **Não** (testado em host) |
 | `components/a02yyuw` | Parser do frame (portátil) + driver UART ESP-IDF | Só o driver |
 | `components/board_io` | LED (padrões por `esp_timer`) e leitura do botão | Sim |
-| `components/storage` | NVS: config, credenciais, modo de boot, PoP (`fctry`) | Sim |
+| `components/storage` | NVS: config, credenciais, modo de boot, PoP e chave da prova de posse (`fctry`) | Sim |
 | `components/connectivity` | Wi-Fi + SNTP com backoff, MQTT/TLS com LWT, claim HTTPS | Sim |
 | `components/ota` | OTA HTTPS com SHA-256 e watchdog de rollback | Sim |
-| `components/provisioning` | BLE Security 2 + endpoints `dev-info`/`calib`/`claim`/`status` | Sim |
+| `components/provisioning` | BLE Security 2 + endpoints `dev-info`/`calib`/`claim`/`status`/`wifi-reset` | Sim |
 | `main` | Escolha do modo de boot, laço da aplicação, medição, modo bancada | Sim |
 
 O núcleo portátil é o que será reaproveitado na Linha Pro (STM32WL).
@@ -61,11 +61,17 @@ O núcleo portátil é o que será reaproveitado na Linha Pro (STM32WL).
 1. Descarta amostras fora de `[30, 4500] mm`.
 2. Se sobram menos de `min_valid_samples` (9): classifica a falha e **não**
    calcula nível (`CHECKSUM_ERROR` > `OUT_OF_RANGE` > `SENSOR_TIMEOUT`).
-3. Mediana → descarta `|x − mediana| > 80 mm` (reflexões, eco na boia),
-   desde que ainda restem amostras suficientes.
+3. Mediana → descarta `|x − mediana| > 80 mm` (reflexões, eco na boia).
+   Se sobrarem menos de 9 amostras ou menos de 60 % das que estão na faixa,
+   a rajada está dividida entre ecos: `OUT_OF_RANGE`, nunca a média deles.
 4. Média aparada (20 % de cada ponta) e desvio padrão.
-5. Kalman 1D entre rajadas com `R = σ²/n` e reinício por salto confirmado
-   (2 leituras > 60 mm), para não atrasar o enchimento.
+5. Distância além de `d_empty_mm` + margem (o maior entre 50 mm e 5 %) não é
+   caixa vazia, e sim eco falso ou calibração errada: `OUT_OF_RANGE`, e a
+   leitura não entra no filtro. O backend aplica a mesma regra.
+6. Kalman 1D entre rajadas com `R = σ²/n` e reinício por salto confirmado
+   (2 leituras > 60 mm da estimativa e a até 60 mm uma da outra), para não
+   atrasar o enchimento. Depois de mais de 3 intervalos de medição sem leitura
+   aceita, recomeça na leitura atual em vez de repetir a antiga.
 
 Simulação em host (água agitada ±25 mm, 15 % de picos): pior erro de 9,2 mm
 em 500 rajadas.
@@ -73,12 +79,18 @@ em 500 rajadas.
 ### Partições (4 MB)
 | Nome | Offset | Tamanho | Uso |
 |---|---|---|---|
-| nvs | 0x9000 | 24 KB | Wi-Fi, calibração, credenciais |
-| otadata | 0xF000 | 8 KB | Seleção da imagem OTA |
-| phy_init | 0x11000 | 4 KB | |
+| (tabela) | 0x10000 | 4 KB | `CONFIG_PARTITION_TABLE_OFFSET`; antes dela, 64 KB para o bootloader |
+| nvs | 0x11000 | 24 KB | Wi-Fi, calibração, credenciais |
+| otadata | 0x17000 | 8 KB | Seleção da imagem OTA |
+| phy_init | 0x19000 | 4 KB | |
+| nvs_keys | 0x1A000 | 4 KB | Reserva para a criptografia da NVS (não usada) |
 | ota_0 / ota_1 | 0x20000 / 0x200000 | 1,875 MB cada | Imagens A/B com rollback |
 | coredump | 0x3E0000 | 64 KB | Crash dump enviado à nuvem no boot seguinte |
 | fctry | 0x3F0000 | 64 KB | Dados de fábrica (PoP do BLE, chave da prova de posse) |
+
+A tabela não fica no 0x8000 padrão porque, com Secure Boot e criptografia de
+flash, o bootloader não cabe em 32 KB. Mudar isso em campo exigiria regravar
+pela USB, então o espaço foi reservado antes do primeiro lote.
 
 Sem partição `factory`. A imagem só é confirmada
 (`esp_ota_mark_app_valid_cancel_rollback`) depois de conectar ao broker;
@@ -116,7 +128,7 @@ contador de erros de checksum na telemetria vão mostrar se isso basta.
 | < 3 s | — | Mede agora |
 | 3–5 s | Pisca 2 Hz | Reinicia em pareamento BLE |
 | 5–10 s | Apagado | Publica `shutdown` e entra em Deep Sleep |
-| ≥ 10 s | Aceso fixo | Reset de fábrica (apaga Wi-Fi, vínculo e config; mantém o PoP) |
+| ≥ 10 s | Aceso fixo | Reset de fábrica (apaga Wi-Fi, vínculo e config; mantém o PoP e a chave) |
 
 | Estado | LED |
 |---|---|
@@ -135,6 +147,9 @@ contador de erros de checksum na telemetria vão mostrar se isso basta.
    anunciado; `esp_ota_end` valida a imagem.
 3. Reinicia; a imagem nova só é confirmada quando conectar ao broker. Sem
    isso em 10 min, volta para a anterior.
+4. A mesma versão é instalada no máximo 3 vezes (contador na NVS). Depois
+   disso o aparelho a recusa e espera outra; assim uma versão ruim não entra
+   em ciclo de baixar, falhar e voltar.
 
 **Assinatura (perfil de produção).** `sdkconfig.signed` liga *signed apps*
 sem Secure Boot em hardware: RSA-3072 no formato do Secure Boot V2, sem
@@ -176,8 +191,8 @@ esp-coredump info_corefile --core-format raw -c coredump.bin monitor_nivel.elf
 |---|---|
 | Testes em hardware | Nada foi gravado em placa. O QEMU do C3 não emula o ADC que o Wi-Fi calibra no boot, então só há testes em host e build. |
 | Chave de assinatura de produção | Perfil e ferramentas prontos (ver "OTA"). Falta gerar a chave, guardá-la com backup fora do repositório e decidir quem assina as releases. Perder a chave = aparelhos assinados nunca mais aceitam OTA. |
-| Secure Boot V2 + Flash Encryption | Não ativado (queima eFuses). Avaliar com placa, junto do processo de fábrica. |
-| Rollback × roteador desligado | Se o Wi-Fi estiver fora do ar justo após um OTA, a imagem volta para a anterior (o servidor oferece de novo depois). Aceitável na V0. |
+| Secure Boot V2 + Flash Encryption | Não ativado (queima eFuses); o espaço na flash já está reservado. Avaliar com placa, junto do processo de fábrica. |
+| Rollback × roteador desligado | Se o Wi-Fi estiver fora do ar justo após um OTA, a imagem volta para a anterior (o servidor oferece de novo depois, até 3 instalações da mesma versão). Aceitável na V0. |
 | Recuperação BLE perde o buffer offline | Ao abrir a janela o aparelho reinicia e perde as leituras ainda não enviadas (até 48). Aceitável: ele já estava sem Wi-Fi há 30 min. |
 
 ## 5. Backend
@@ -399,6 +414,8 @@ em bancada.
 |---|---|---|
 | `device_id` = `esp32c3_` + 3 bytes | MAC completo (12 hex) | Evitar colisão com milhares de aparelhos. |
 | — | `sensor_status` = `OUT_OF_RANGE` também quando a calibração gravada é inválida | Nunca publicar nível calculado com calibração errada. |
+| `OUT_OF_RANGE` só fora de 30 a 4500 mm | Também além do fundo da caixa mais a margem, e em rajada dividida entre ecos | Eco falso não pode virar "0 %, OK" nem alerta de caixa vazia. |
+| `d_empty_mm > d_full_mm` | Altura útil mínima de 100 mm; limite + histerese de no máximo 95 % | Com poucos mm úteis o erro do sensor domina; com soma maior o alerta quase nunca rearma. |
 | `level_pct` sempre número | `null` (e `distance_mm` `null`) quando `sensor_status != OK` | Nunca representar falha como 0 %. |
 | Payload mínimo | Campos opcionais: `event`, `seq`, `boot_count`, `reset_reason`, `uptime_s`, `free_heap`, `valid_samples`, `stddev_mm` | Diagnóstico em campo e soak test. |
 | `timestamp` obrigatório numérico | Pode ser `null` antes do SNTP; backend usa `received_at` | Não descartar leitura por falta de relógio. |

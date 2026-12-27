@@ -1,7 +1,9 @@
 #include "storage.h"
 
+#include <stdio.h>
 #include <string.h>
 
+#include "bootloader_random.h"
 #include "esp_log.h"
 #include "esp_random.h"
 #include "nvs.h"
@@ -175,33 +177,91 @@ esp_err_t storage_set_boot_mode(boot_mode_t mode)
     return err;
 }
 
-esp_err_t storage_get_pop(char *buf, size_t len)
+static esp_err_t ensure_pop(nvs_handle_t h)
 {
-    if (len < 9) {
-        return ESP_ERR_INVALID_SIZE;
+    size_t l = 0;
+    esp_err_t err = nvs_get_str(h, "pop", NULL, &l);
+    if (err != ESP_ERR_NVS_NOT_FOUND) {
+        return err;
     }
+    /* Sem caracteres ambíguos (0/O, 1/l/I) para facilitar a digitação. */
+    static const char alphabet[] = "23456789abcdefghjkmnpqrstuvwxyz";
+    char pop[9];
+    for (int i = 0; i < 8; i++) {
+        pop[i] = alphabet[esp_random() % (sizeof(alphabet) - 1)];
+    }
+    pop[8] = '\0';
+    err = nvs_set_str(h, "pop", pop);
+    if (err == ESP_OK) {
+        ESP_LOGW(TAG, "PoP de fabrica ausente; gerado para desenvolvimento: %s", pop);
+    }
+    return err;
+}
+
+static esp_err_t ensure_claim_key(nvs_handle_t h, const char *device_id)
+{
+    size_t l = 0;
+    esp_err_t err = nvs_get_blob(h, "claim_key", NULL, &l);
+    if (err != ESP_ERR_NVS_NOT_FOUND) {
+        return err;
+    }
+    uint8_t key[STORAGE_CLAIM_KEY_LEN];
+    esp_fill_random(key, sizeof(key));
+    err = nvs_set_blob(h, "claim_key", key, sizeof(key));
+    if (err == ESP_OK) {
+        char hex[2 * sizeof(key) + 1];
+        for (size_t i = 0; i < sizeof(key); i++) {
+            snprintf(hex + 2 * i, 3, "%02x", key[i]);
+        }
+        ESP_LOGW(TAG, "claim_key de fabrica ausente; gerada para desenvolvimento. Registre no servidor:");
+        ESP_LOGW(TAG, "  npm run device:register -- %s --key %s", device_id, hex);
+    }
+    return err;
+}
+
+esp_err_t storage_ensure_factory(const char *device_id)
+{
     nvs_handle_t h;
     esp_err_t err = nvs_open_from_partition(PART_FCTRY, NS_FCTRY, NVS_READWRITE, &h);
     if (err != ESP_OK) {
         return err;
     }
-    size_t l = len;
-    err = nvs_get_str(h, "pop", buf, &l);
-    if (err == ESP_ERR_NVS_NOT_FOUND) {
-        /* Sem caracteres ambíguos (0/O, 1/l/I) para facilitar a digitação. */
-        static const char alphabet[] = "23456789abcdefghjkmnpqrstuvwxyz";
-        for (int i = 0; i < 8; i++) {
-            buf[i] = alphabet[esp_random() % (sizeof(alphabet) - 1)];
-        }
-        buf[8] = '\0';
-        err = nvs_set_str(h, "pop", buf);
-        if (err == ESP_OK) {
-            err = nvs_commit(h);
-        }
-        ESP_LOGW(TAG, "PoP de fabrica ausente; gerado para desenvolvimento: %s", buf);
+    bootloader_random_enable();
+    err = ensure_pop(h);
+    if (err == ESP_OK) {
+        err = ensure_claim_key(h, device_id);
+    }
+    bootloader_random_disable();
+    if (err == ESP_OK) {
+        err = nvs_commit(h);
     }
     nvs_close(h);
     return err;
+}
+
+esp_err_t storage_get_pop(char *buf, size_t len)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open_from_partition(PART_FCTRY, NS_FCTRY, NVS_READONLY, &h);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = get_str(h, "pop", buf, len);
+    nvs_close(h);
+    return err;
+}
+
+esp_err_t storage_get_claim_key(uint8_t key[STORAGE_CLAIM_KEY_LEN])
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open_from_partition(PART_FCTRY, NS_FCTRY, NVS_READONLY, &h);
+    if (err != ESP_OK) {
+        return err;
+    }
+    size_t l = STORAGE_CLAIM_KEY_LEN;
+    err = nvs_get_blob(h, "claim_key", key, &l);
+    nvs_close(h);
+    return err == ESP_OK && l != STORAGE_CLAIM_KEY_LEN ? ESP_ERR_INVALID_SIZE : err;
 }
 
 esp_err_t storage_prov_get_blob(const char *key, void *buf, size_t *len)
@@ -226,6 +286,23 @@ esp_err_t storage_prov_set_blob(const char *key, const void *buf, size_t len)
     err = nvs_set_blob(h, key, buf, len);
     if (err == ESP_OK) {
         err = nvs_commit(h);
+    }
+    nvs_close(h);
+    return err;
+}
+
+esp_err_t storage_prov_erase(const char *key)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NS_PROV, NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_erase_key(h, key);
+    if (err == ESP_OK) {
+        err = nvs_commit(h);
+    } else if (err == ESP_ERR_NVS_NOT_FOUND) {
+        err = ESP_OK;
     }
     nvs_close(h);
     return err;

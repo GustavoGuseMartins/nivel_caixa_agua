@@ -8,6 +8,7 @@ set(APP_CORE_SRCS
     "src/semver.c"
     "src/dev_config.c"
     "src/recovery.c"
+    "src/prov_fsm.c"
 )
 
 if(ESP_PLATFORM)

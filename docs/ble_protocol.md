@@ -71,7 +71,8 @@ Gravar:
 { "op": "set", "d_empty_mm": 1000, "d_full_mm": 200 }
 ```
 Resposta: `{ "ok": true }` ou `{ "ok": false, "error": "INVALID_CALIBRATION" }`.
-O firmware valida `d_empty_mm > d_full_mm >= 50` e `d_empty_mm <= 4500`.
+O firmware valida `d_full_mm >= 50`, `d_empty_mm - d_full_mm >= 100` e
+`d_empty_mm <= 4500`.
 
 > A calibração gravada via BLE vale até o aparelho receber a config do
 > backend (tópico `config`, retido), que **prevalece**. Por isso o app deve
@@ -103,6 +104,12 @@ para um só aparelho e expira em 15 min). `api_base` é opcional
 Se o claim falhar (`ERROR` com `CLAIM_REJECTED` ou `NO_INTERNET`), o app
 pode pedir um token novo ao backend e escrever `claim` de novo na mesma
 sessão: o firmware tenta outra vez.
+
+#### `wifi-reset` (escrita)
+Requisição: `{}`. Resposta: `{ "ok": true }`. Esquece a rede que já conectou
+nesta sessão, para o app enviar outra (ex.: conectou, mas sem internet). Sem
+isso o componente da Espressif recusa um segundo `prov-config`. Para repetir só
+o vínculo na mesma rede, basta escrever `claim` de novo.
 
 #### `status` (consulta periódica pelo app, ~1 s)
 ```json
@@ -158,13 +165,24 @@ App                         Backend                    Dispositivo
   encerra o BLE e **reinicia em modo normal**.
 - Senha errada ou rede não encontrada: o app pode reenviar `prov-config`
   na mesma sessão.
+- **A rede anterior nunca se perde numa troca que falha.** O componente da
+  Espressif grava a rede nova por cima da antiga antes de saber se ela
+  funciona. Por isso, ao abrir o pareamento, o firmware guarda uma cópia da
+  rede atual na NVS e a apaga quando chega a `CLOUD_BOUND` (ou quando o servidor
+  respondeu pela rede nova, mesmo recusando o vínculo). Se o pareamento
+  terminar de outro jeito, inclusive por falta de energia, a rede anterior
+  volta no boot seguinte.
+- Um `claim` novo apaga o erro do anterior: `status` volta a `WIFI_OK` enquanto
+  o servidor não responde.
+- As decisões do pareamento ficam em `app_core/prov_fsm.c`, testado em host.
 - Salt/verifier do SRP são gerados uma vez a partir do PoP (usuário
   `wifiprov`, padrão das bibliotecas da Espressif) e ficam em cache na NVS.
 - **PoP:** lido da partição `fctry` (gravada na fábrica). Numa placa de
   desenvolvimento sem PoP, o firmware gera um aleatório de 8 caracteres e o
   imprime no console (`PoP de fabrica ausente; gerado...`).
-- Prazo: 5 min para aparelho já configurado (volta ao modo normal); sem
-  prazo para aparelho novo.
+- Prazo: 5 min sem uso do app para aparelho já configurado (volta ao modo
+  normal, também se o vínculo falhou com o Wi-Fi conectado); sem prazo para
+  aparelho novo.
 
 ## 6. Modo de recuperação
 Implementado no firmware e no app (tela "Trocar Wi-Fi" do monitor); não
@@ -173,7 +191,7 @@ testado em placa.
 Um aparelho já configurado que fica **30 min sem Wi-Fi** (roteador trocado,
 senha alterada) reinicia com o BLE aberto por **10 min**, com o mesmo nome
 `NIVEL-XXXX` e o mesmo PoP. Só existem os endpoints padrão (`prov-session`,
-`prov-scan`, `prov-config`), `dev-info` e `status`: **calibração e claim
+`prov-scan`, `prov-config`), `dev-info`, `status` e `wifi-reset`: **calibração e claim
 exigem o pareamento pelo botão**. Sem sucesso, ele volta ao modo normal e
 tenta o Wi-Fi gravado; se continuar fora, abre o BLE de novo depois de
 50 min (ciclo de 1 h). Os tempos ficam no `menuconfig`

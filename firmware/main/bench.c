@@ -27,7 +27,7 @@ void bench_run(void)
     for (;;) {
         measurement_t m;
         measure_run(&m);
-        led_set(m.burst.status == SP_SENSOR_OK ? LED_NORMAL : LED_ERROR);
+        led_set(m.status == SP_SENSOR_OK ? LED_NORMAL : LED_ERROR);
         vTaskDelay(pdMS_TO_TICKS(CONFIG_NIVEL_BENCH_INTERVAL_S * 1000));
     }
 }

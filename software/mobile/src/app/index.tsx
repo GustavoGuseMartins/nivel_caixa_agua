@@ -6,11 +6,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, space } from '@/components/theme';
 import { Banner, Button, Card, Dot, Loading, P } from '@/components/ui';
 import type { DeviceSummary } from '@/lib/api/types';
-import { deviceHealth, formatLiters, formatPct } from '@/lib/format';
+import { deviceHealth, formatLiters, formatPct, readingIsStale, timeAgo } from '@/lib/format';
+import { usePendingSetup } from '@/lib/pendingSetup';
 import { errorMessage, useSession } from '@/lib/session';
 
 function DeviceCard({ d }: { d: DeviceSummary }) {
-  const health = deviceHealth(d);
+  const { api } = useSession();
+  const { pending } = usePendingSetup(api, d.device_id);
+  const health = pending ? { label: 'Medidas da caixa não confirmadas', tone: 'warn' as const } : deviceHealth(d);
+  const stale = readingIsStale(d);
   return (
     <Pressable onPress={() => router.push({ pathname: '/device/[id]', params: { id: d.device_id } })} accessibilityRole="button">
       <Card style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -22,8 +26,9 @@ function DeviceCard({ d }: { d: DeviceSummary }) {
           </View>
         </View>
         <View style={{ alignItems: 'flex-end' }}>
-          <Text style={{ fontSize: 28, fontWeight: '700', color: colors.text }}>{formatPct(d.level_pct)}</Text>
-          {d.volume_l !== null && <Text style={{ color: colors.muted }}>{formatLiters(d.volume_l)}</Text>}
+          <Text style={{ fontSize: stale ? 20 : 28, fontWeight: '700', color: stale ? colors.muted : colors.text }}>{formatPct(d.level_pct)}</Text>
+          {stale && <Text style={{ color: colors.muted, fontSize: 12 }}>{timeAgo(d.last_reading_at)}</Text>}
+          {!stale && d.volume_l !== null && <Text style={{ color: colors.muted }}>{formatLiters(d.volume_l)}</Text>}
         </View>
       </Card>
     </Pressable>

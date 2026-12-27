@@ -2,7 +2,8 @@
  * Cliente HTTP da API. Guarda o par de tokens num TokenStore (SecureStore no
  * app, memória nos testes), renova o access token em 401 uma única vez
  * (requisições concorrentes compartilham a mesma renovação) e avisa
- * `onSessionLost` quando o refresh token não vale mais.
+ * `onSessionLost` quando o servidor recusa o refresh token. Falta de rede ou
+ * servidor fora do ar durante a renovação não encerra a sessão.
  */
 import type {
   Alert,
@@ -141,7 +142,10 @@ export class ApiClient {
     return this.parse<T>(res);
   }
 
-  /** Uma renovação por vez; quem chegar durante ela espera o mesmo resultado. */
+  /**
+   * Uma renovação por vez; quem chegar durante ela espera o mesmo resultado.
+   * false = o servidor recusou. Falha de rede ou do servidor é lançada.
+   */
   private refreshOnce(refreshToken: string): Promise<boolean> {
     this.refreshing ??= (async () => {
       try {
@@ -149,15 +153,13 @@ export class ApiClient {
         const cur = await this.store.get();
         if (cur && cur.refresh_token !== refreshToken) return true;
         const res = await this.raw('/v1/auth/refresh', { method: 'POST', body: { refresh_token: refreshToken } }, null);
-        if (!res.ok) {
+        if (res.status === 400 || res.status === 401 || res.status === 403) {
           await this.store.set(null);
           return false;
         }
-        await this.store.set((await res.json()) as Tokens);
+        // 5xx, 429...: o servidor não recusou o token; o chamador tenta depois.
+        await this.store.set(await this.parse<Tokens>(res));
         return true;
-      } catch {
-        // Falha de rede: mantém a sessão (pode ser só falta de sinal).
-        return false;
       } finally {
         this.refreshing = null;
       }

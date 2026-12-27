@@ -3,7 +3,7 @@
  * os arquivos do Firebase (ver app.config.ts); sem eles tudo aqui vira no-op.
  */
 import Constants from 'expo-constants';
-import { Platform } from 'react-native';
+import { PermissionsAndroid, Platform } from 'react-native';
 
 import type { ApiClient } from './api/client';
 
@@ -19,6 +19,27 @@ function loadMessaging(): Messaging | null {
   }
 }
 
+/** Mesmo id que o backend usa em `android.notification.channelId`. */
+const ALERTS_CHANNEL = 'alerts';
+
+/**
+ * Android: cria o canal dos alertas (com som e destaque) e, do 13 em diante,
+ * pede a permissão. O requestPermission do Firebase só pede no iOS; no Android
+ * ele responde "autorizado" mesmo sem a permissão.
+ */
+async function prepareAndroid(): Promise<boolean> {
+  // Carregado só aqui: no iOS o módulo nativo fica fora do build (package.json).
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const n = require('expo-notifications') as typeof import('expo-notifications');
+  await n.setNotificationChannelAsync(ALERTS_CHANNEL, {
+    name: 'Alertas do nível',
+    importance: n.AndroidImportance.HIGH,
+  });
+  if (Number(Platform.Version) < 33) return true;
+  const res = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+  return res === PermissionsAndroid.RESULTS.GRANTED;
+}
+
 let registeredToken: string | null = null;
 let unsubscribeRefresh: (() => void) | null = null;
 
@@ -28,6 +49,7 @@ export async function registerForPush(api: ApiClient): Promise<'registered' | 'd
   if (!m) return 'unavailable';
   try {
     const messaging = m.getMessaging();
+    if (Platform.OS === 'android' && !(await prepareAndroid())) return 'denied';
     const status = await m.requestPermission(messaging);
     if (status !== m.AuthorizationStatus.AUTHORIZED && status !== m.AuthorizationStatus.PROVISIONAL) return 'denied';
     const platform = Platform.OS === 'ios' ? 'ios' : 'android';

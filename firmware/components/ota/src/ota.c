@@ -11,6 +11,7 @@
 #include "esp_ota_ops.h"
 #include "esp_timer.h"
 #include "mbedtls/sha256.h"
+#include "nvs.h"
 #include "semver.h"
 
 static const char *TAG = "ota";
@@ -200,6 +201,44 @@ out:
     return err;
 }
 
+/* Quantas vezes a mesma versão pode ser instalada e voltar no rollback antes de
+ * ser recusada. Mais de uma porque um roteador desligado logo após o OTA também
+ * causa rollback. Sem limite, uma versão ruim seria baixada para sempre. */
+#define MAX_ATTEMPTS 3
+
+typedef struct {
+    char    version[32];
+    uint8_t count;
+} attempts_t;
+
+static uint8_t attempts_of(const char *version)
+{
+    attempts_t a = {0};
+    size_t len = sizeof(a);
+    nvs_handle_t h;
+    if (nvs_open("ota", NVS_READONLY, &h) != ESP_OK) {
+        return 0;
+    }
+    esp_err_t err = nvs_get_blob(h, "attempts", &a, &len);
+    nvs_close(h);
+    a.version[sizeof(a.version) - 1] = '\0';
+    return err == ESP_OK && len == sizeof(a) && strcmp(a.version, version) == 0 ? a.count : 0;
+}
+
+/* Conta a instalação antes de reiniciar: se a imagem travar, não há outra chance. */
+static void count_attempt(const char *version)
+{
+    attempts_t a = {.count = (uint8_t)(attempts_of(version) + 1)};
+    strlcpy(a.version, version, sizeof(a.version));
+    nvs_handle_t h;
+    if (nvs_open("ota", NVS_READWRITE, &h) == ESP_OK) {
+        if (nvs_set_blob(h, "attempts", &a, sizeof(a)) == ESP_OK) {
+            nvs_commit(h);
+        }
+        nvs_close(h);
+    }
+}
+
 ota_result_t ota_check_and_update(const ota_params_t *p)
 {
     release_t rel = {0};
@@ -220,6 +259,10 @@ ota_result_t ota_check_and_update(const ota_params_t *p)
         ESP_LOGI(TAG, "atualizado (%s; disponivel %s)", p->current_version, rel.version);
         return OTA_RESULT_UP_TO_DATE;
     }
+    if (attempts_of(rel.version) >= MAX_ATTEMPTS) {
+        ESP_LOGW(TAG, "versao %s falhou %d vezes neste aparelho; recusada", rel.version, MAX_ATTEMPTS);
+        return OTA_RESULT_UP_TO_DATE;
+    }
     ESP_LOGI(TAG, "atualizando %s -> %s (%lu bytes)", p->current_version, rel.version,
              (unsigned long)rel.size);
     esp_err_t err = download_and_flash(&rel);
@@ -227,6 +270,7 @@ ota_result_t ota_check_and_update(const ota_params_t *p)
         ESP_LOGE(TAG, "falha no OTA: %s", esp_err_to_name(err));
         return OTA_RESULT_ERROR;
     }
+    count_attempt(rel.version);
     ESP_LOGI(TAG, "imagem %s gravada; reinicie para aplicar", rel.version);
     return OTA_RESULT_UPDATED;
 }

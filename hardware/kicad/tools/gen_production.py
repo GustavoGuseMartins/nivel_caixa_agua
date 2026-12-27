@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""
+Gera a BOM e o arquivo de posições (CPL) no formato da JLCPCB.
+
+    /usr/bin/python3 hardware/kicad/tools/gen_production.py
+
+Saídas em hardware/production/:
+    bom_jlcpcb.csv   Comment, Designator, Footprint, LCSC Part #
+    cpl_jlcpcb.csv   Designator, Mid X, Mid Y, Layer, Rotation
+
+Ficam de fora os componentes marcados como "não montar" (R13 e R17), os pontos
+de teste e os furos. As posições usam a mesma origem dos Gerbers do KiCad (folha)
+e as rotações são as do KiCad: a JLCPCB usa outra referência para alguns
+encapsulamentos, então confira o pino 1 de cada CI no 3D Placement Preview.
+"""
+import csv
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import gen_pcb  # noqa: E402
+from gen_pcb import pcbnew  # noqa: E402
+
+PROD_DIR = os.path.join(os.path.dirname(gen_pcb.OUT_DIR), "production")
+
+
+def ref_key(ref):
+    m = re.match(r"([A-Z]+)(\d+)$", ref)
+    return m.group(1), int(m.group(2))
+
+
+def write_csv(name, header, rows):
+    with open(os.path.join(PROD_DIR, name), "w", newline="") as fh:
+        w = csv.writer(fh, lineterminator="\n")
+        w.writerow(header)
+        w.writerows(rows)
+
+
+def main():
+    comps, _ = gen_pcb.read_netlist()
+    mounted = {r: c for r, c in comps.items() if c["in_bom"] and not c["dnp"]}
+    without_code = sorted(r for r, c in mounted.items() if not c["lcsc"])
+    if without_code:
+        sys.exit(f"sem código LCSC: {without_code}")
+
+    groups = {}
+    for ref in sorted(mounted, key=ref_key):
+        c = mounted[ref]
+        groups.setdefault((c["value"], c["footprint"].split(":")[1], c["lcsc"]), []).append(ref)
+    write_csv("bom_jlcpcb.csv", ["Comment", "Designator", "Footprint", "LCSC Part #"],
+              [[value, ",".join(refs), fp, lcsc] for (value, fp, lcsc), refs in groups.items()])
+
+    board = pcbnew.LoadBoard(gen_pcb.PCB)
+    rows = []
+    for ref in sorted(mounted, key=ref_key):
+        fp = board.FindFootprintByReference(ref)
+        if fp is None:
+            sys.exit(f"{ref} não está na PCB")
+        pos = fp.GetPosition()
+        rows.append([ref, f"{pcbnew.ToMM(pos.x):.4f}mm", f"{-pcbnew.ToMM(pos.y):.4f}mm",
+                     "Top" if fp.GetLayer() == pcbnew.F_Cu else "Bottom", f"{fp.GetOrientationDegrees() % 360:g}"])
+    write_csv("cpl_jlcpcb.csv", ["Designator", "Mid X", "Mid Y", "Layer", "Rotation"], rows)
+    print(f"OK: {len(groups)} códigos LCSC, {len(rows)} componentes montados")
+
+
+if __name__ == "__main__":
+    main()

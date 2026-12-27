@@ -25,14 +25,16 @@ def load_netlist(path):
         name = find(n, "name")[1].lstrip("/")
         nodes = {f"{find(x, 'ref')[1]}.{find(x, 'pin')[1]}" for x in findall(n, "node")}
         nets[name] = nodes
-    values = {}
+    values, dnp = {}, set()
     for c in findall(find(tree, "components"), "comp"):
         values[find(c, "ref")[1]] = find(c, "value")[1]
-    return nets, values
+        if any(find(p, "name")[1] == "dnp" for p in findall(c, "property")):
+            dnp.add(find(c, "ref")[1])
+    return nets, values, dnp
 
 
 def main(path):
-    actual, values = load_netlist(path)
+    actual, values, dnp = load_netlist(path)
     expected = {k: set(v) for k, v in json.load(open(os.path.join(HERE, "expected_nets.json"))).items()}
     errors = []
 
@@ -68,6 +70,14 @@ def main(path):
             errors.append(f"REGRA: pull-up {rref} ausente em {net}")
     if values.get("R1", "").split()[0] != "5.1k" or values.get("R2", "").split()[0] != "5.1k":
         errors.append("REGRA: R1/R2 devem ser 5.1k")
+
+    # seleção de alimentação do sensor: 3,3 V por padrão, 5 V nunca montado junto
+    if "R12" in dnp or "R13" not in dnp:
+        errors.append("REGRA: montar R12 (3,3 V) e deixar R13 (5 V) sem montar")
+    if comps_on("+3V3") & {"J2", "J3"}:
+        errors.append("REGRA: +3V3 não pode ir direto a um conector de cabo")
+    if "C10" not in comps_on("+3V3"):
+        errors.append("REGRA: falta o 10 uF (C10) junto do U1")
 
     if errors:
         print("FALHOU:")

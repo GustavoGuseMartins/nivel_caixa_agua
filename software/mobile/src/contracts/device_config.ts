@@ -9,7 +9,7 @@ export interface DeviceConfig {
    */
   config_version: number;
   /**
-   * Regra adicional (validada em código): d_empty_mm > d_full_mm >= 50.
+   * Regra adicional (validada em código): d_empty_mm - d_full_mm >= 100 (altura útil mínima).
    */
   calibration: {
     d_empty_mm: number;
@@ -40,6 +40,9 @@ export interface DeviceConfig {
    */
   report_deadband_pct?: number;
   heartbeat_interval_s?: number;
+  /**
+   * Regra adicional (validada em código): low_level_threshold_pct + hysteresis_pct <= 95, senão o alerta quase nunca rearma.
+   */
   low_level_threshold_pct: number;
   hysteresis_pct: number;
   /**
