@@ -1,4 +1,4 @@
-# Medidas da placa para a caixa impressa em 3D (Rev 1.2)
+# Medidas da placa para a caixa impressa em 3D (Rev 1.3)
 
 Origem no **canto inferior esquerdo** da placa, vista por cima, com o USB-C
 embaixo e a antena em cima. X para a direita, Y para cima, em mm. Alturas
@@ -28,6 +28,7 @@ no lugar das peças altas, já com os plugues do sensor e da tampa encaixados.
 | Conector da tampa (J3) | 56,9 a 62,0 | 18,5 a 30,5 | 6,6 mm; 8,6 mm com o plugue |
 | ESP32 (U1) | 31,0 a 49,0 | 29,7 a 49,8 | cerca de 3,3 mm |
 | Botões RST e BOOT | 11,2 a 17,8 | 30,4 a 44,0 | cerca de 1,6 mm |
+| Indutor do conversor (L1) | 19,6 a 23,6 | 6,8 a 10,8 | cerca de 3 mm |
 | LED interno (D1) | 23,4 | 35,1 | menos de 1 mm |
 
 As alturas de J2, J3 e J4 vêm da ficha da peça. As marcadas com "cerca de" são
@@ -66,6 +67,6 @@ O PG7 aceita cabo de 3 a 6,5 mm, mas o conector montado não passa por ele.
 - **Sensor:** soltar os terminais do conector JST-PH, passar os fios e encaixar
   de novo na mesma ordem.
 - **Fonte:** cortar o plugue P4, passar o cabo por um PG7 comum e prender os fios no
-  borne. O cabo precisa ser redondo para vedar; cabo chato de dois fios não veda bem.
+  borne. A fonte pode ser de 5 a 12 V; acima de 5 m de cabo, usar 12 V. O cabo precisa ser redondo para vedar; cabo chato de dois fios não veda bem.
 
 Comprar os prensa-cabos e os cabos antes de fechar os furos da caixa.

@@ -1,4 +1,4 @@
-# Hardware — Monitor de Nível de Água V0 (placa Rev 1.2)
+# Hardware — Monitor de Nível de Água V0 (placa Rev 1.3)
 
 ```text
 hardware/
@@ -61,10 +61,10 @@ python3 hardware/kicad/tools/check_netlist.py /tmp/net.net
 > momento em que você começar a mexer no KiCad, abandone o script (ou faça as
 > mudanças nos dois lugares).
 
-O verificador confere as 36 redes e as regras do projeto: nenhum capacitor nas
+O verificador confere as 38 redes e as regras do projeto: nenhum capacitor nas
 linhas UART, CC1/CC2 com resistores independentes de 5,1 k, pull-ups em
 `EN`/`GPIO8`/`GPIO9`/`GPIO3`/`GPIO2`, 10 µF junto do U1, `+3V3` fora dos cabos,
-USB-C e fonte passando por D2/D3 e U6 e só uma opção de alimentação do sensor montada.
+USB-C e fonte passando por D2/D3 e só uma opção de alimentação do sensor montada.
 
 O `kicad-cli` 7 não tem ERC. Com o KiCad 8 ou mais novo:
 
@@ -72,7 +72,7 @@ O `kicad-cli` 7 não tem ERC. Com o KiCad 8 ou mais novo:
 kicad-cli sch erc --severity-all -o /tmp/erc.rpt hardware/kicad/monitor_nivel_v0.kicad_sch
 ```
 
-Na Rev 1.2 o ERC do KiCad 9.0.8 deu 0 erros. Os 81 avisos são todos
+Na Rev 1.3 o ERC do KiCad 9.0.8 deu 0 erros. Os 84 avisos são todos
 `lib_symbol_mismatch`: os símbolos vêm da biblioteca do KiCad 7.
 
 ## Mapa de redes (resumo)
@@ -83,10 +83,11 @@ Na Rev 1.2 o ERC do KiCad 9.0.8 deu 0 erros. Os 81 avisos são todos
 | `USB_5V` | F1 → U2.VBUS, D2 |
 | `VIN_EXT` | J4.1 (positivo da fonte) → F2 (PTC); J4.2 é GND |
 | `VIN_F` | F2 → D3 |
-| `VIN_OR` | D2 e D3 → C12, U6 (entrada), R20 |
-| `EFUSE_EN` / `EFUSE_ILIM` | R20 300 k (liga o U6) / R19 100 k (limite de cerca de 1 A) |
-| `+5V` | U6 (saída) → C5, U3.VI, R13 (não montado), TP1 |
-| `+3V3` | U3.VO, C1, C6, C7, U1.3V3, C3, C10, pull-ups, R12, U5.VBUS, TP2 |
+| `VIN_OR` | D2 e D3 → D4 (TVS), C5, C12, C1, U3.VIN, U6.VIN, TP1 |
+| `BUCK_SW` / `BUCK_BST` | U3 → L1, C13 |
+| `BUCK_FB` / `BUCK_SS` | R19 47 k e R20 15 k (definem 3,3 V) / C14 (partida suave) |
+| `+5V` | U6 → C16, R13 (nada disso montado; só para sensor em 5 V) |
+| `+3V3` | L1, C6, C7, C15, R19, U1.3V3, C3, C10, pull-ups, R12, U5.VBUS, TP2 |
 | `SENS_SRC` | R12 (de `+3V3`) ou R13 (de `+5V`) → Q1, R14, C11 |
 | `SENS_SW` | Q1 → FB1 |
 | `VSENS` | FB1 → C8, C2, C4, U4.VBUS, J2.1 |
@@ -106,33 +107,62 @@ Na Rev 1.2 o ERC do KiCad 9.0.8 deu 0 erros. Os 81 avisos são todos
 Sem conexão (NC): IO0, IO1, J3.1 e SBU1/SBU2. Os pads
 de fixação (MP) de J2/J3 vão ao GND.
 
-## O que mudou na Rev 1.2
+## O que mudou na Rev 1.3
 
-A placa passa a ser alimentada por uma fonte de 5 V com fio, no borne J4. O USB-C
-serve só para gravar o firmware antes de fechar a caixa.
+A fonte pode ser de **5 a 12 V DC**, porque a distância até a tomada varia. Cabo
+curto usa 5 V; cabo longo usa 12 V, que perde muito menos no fio.
 
 | Mudança | Motivo |
 |---|---|
-| J4, borne de 2 vias (`+5V` e `GND`) | Recebe os fios da fonte, com o plugue P4 cortado |
-| F2, PTC de 750 mA | Curto na placa ou no cabo |
-| D3, B5819W | Fios invertidos: não passa corrente e a placa não liga |
-| D2, B5819W | USB-C e fonte podem ficar ligados juntos, sem um alimentar o outro |
-| U6, TPS25200 | Corta a saída com entrada acima de cerca de 7,6 V e segura em 5,55 V no máximo. Suporta até 20 V: com uma fonte de 9 ou 12 V a placa só não liga |
+| U3: `TLV1117LV33` → `TPS62933DRLR` com L1 | Conversor step-down de 3,8 a 30 V. Quase não esquenta em 12 V |
+| U6 (TPS25200) sai | Não é mais preciso cortar 9 ou 12 V |
+| D4, `SMAJ15A` | Surto no cabo longo: grampeia em cerca de 24 V |
+| C13 a C15, R19, R20 | Peças do conversor |
+| U6 (`HT7550-1`) e C16, não montados | Mantêm a opção de sensor em 5 V, junto com R13 |
+| TP1 | Agora mede a entrada (`VIN`), não 5 V |
+
+### Distância do cabo da fonte
+
+Distância entre a fonte e a placa (o cálculo já conta a ida e a volta):
+
+| Fio | Fonte de 5 V | Fonte de 9 V | Fonte de 12 V |
+|---|---|---|---|
+| 24 AWG (0,20 mm²) | 5 m | 60 m | 110 m |
+| 22 AWG (0,33 mm²) | 8 m | 95 m | 180 m |
+| 20 AWG (0,5 mm²) | 13 m | 150 m | mais de 200 m |
+| 18 AWG (0,8 mm²) | 20 m | mais de 200 m | mais de 200 m |
+
+É uma estimativa, não uma medição: pico de 370 mA em 3,3 V, conversor a 88%, fonte
+5% abaixo do nominal, cobre a 50 °C e pelo menos 4,4 V no borne (5 V na fonte de
+9 V e 6 V na de 12 V). O cobre fino com alma de alumínio (CCA) perde mais.
+**Acima de 5 m, usar 12 V.**
 
 ### Ligar a fonte
 
-1. Conferir na etiqueta da fonte: **5 V DC**, 1 A ou mais. Não usar fonte acima de
-   20 V nem fonte AC.
+1. Conferir na etiqueta: **5 a 12 V DC**, 1 A ou mais. Não usar fonte AC nem de
+   mais de 12 V: o F2 é de 16 V e o D4 começa a conduzir perto de 17 V.
 2. Cortar o plugue, passar o cabo pelo prensa-cabo e desencapar cerca de 6 mm.
 3. Com o multímetro, achar o positivo. No plugue P4 costuma ser o pino central,
    mas isso varia.
-4. Positivo em `+5V` e negativo em `GND`. Medir 4,2 a 5,2 V entre TP1 e TP3.
+4. Positivo em `+ 5-12V` e negativo em `GND`. Invertido, a placa só não liga.
+5. Medir TP1 (cerca de 0,5 V abaixo da fonte) e TP2 (3,24 a 3,37 V).
+
+## O que mudou na Rev 1.2
+
+A alimentação passou a vir do borne J4, com o USB-C só para gravar o firmware antes
+de fechar a caixa.
+
+| Mudança | Motivo |
+|---|---|
+| J4, borne de 2 vias | Recebe os fios da fonte, com o plugue P4 cortado |
+| F2, PTC de 750 mA | Curto na placa ou no cabo |
+| D3, B5819W | Fios invertidos: não passa corrente e a placa não liga |
+| D2, B5819W | USB-C e fonte podem ficar ligados juntos, sem um alimentar o outro |
 
 ## O que mudou na Rev 1.1
 
 | Mudança | Motivo |
 |---|---|
-| U3: `AMS1117-3.3` → `TLV1117LV33DCYR` (`C15578`) | Queda máxima de 0,7 V a 1 A e estável com cerâmico. Mesma pinagem. **Entrada de no máximo 5,5 V** |
 | C10, 10 µF, ao lado do C3 | Reserva local para os picos de Wi-Fi |
 | R12/R13, 0 Ω | Escolhem o sensor em 3,3 V (R12, padrão) ou 5 V (R13, não montado) |
 | Q1, Q2, R14, R15, R16, C11 | O GPIO10 desliga e religa o sensor se ele travar |
@@ -140,16 +170,15 @@ serve só para gravar o firmware antes de fechar a caixa.
 | J3.1 aberto, R18, U5 | O `+3V3` não vai mais para o cabo; botão e LED com resistor em série e ESD |
 | R9: 1 k → 100 Ω | Serve para LED comum e para LED de painel com resistor interno |
 | TP1 a TP6 | 5 V, 3,3 V, GND, EN, TX0 e RX0 |
-| Tab do U3 em cobre sólido, 20 vias e ilha de `+3V3` no Bottom | Dissipação |
 
 ### Alimentação do sensor
 
 O `A02YYUW` trabalha de 3,3 a 5 V, então em 3,3 V está no limite mínimo. Para
-passar a 5 V (na Rev 1.2, cerca de 4,6 V depois do PTC e do diodo):
+passar a 5 V (com fonte de 5 V chegam cerca de 4,3 V; com 9 ou 12 V, 5 V):
 
 1. Meça o TX do sensor alimentado em 5 V, fora da placa. O ESP32-C3 não aceita
    5 V no pino.
-2. Retire R12 e monte R13. **Nunca os dois juntos**: isso liga o 5 V ao `+3V3`.
+2. Retire R12 e monte R13, U6 e C16. **Nunca R12 e R13 juntos**: isso liga o 5 V ao `+3V3`.
 3. Se o TX for de 5 V, monte também R17 (10 k) e troque R7 por 5,1 k. O GPIO4
    recebe cerca de 3,3 V.
 
@@ -200,7 +229,7 @@ Classes de rede (ficam no `.kicad_pro`):
 | Classe | Redes | Trilha | Folga |
 |---|---|---|---|
 | Default | sinais | 0,25 mm | 0,2 mm |
-| Power | `VBUS`, `USB_5V`, `VIN_EXT`, `VIN_F`, `VIN_OR`, `+5V`, `+3V3`, `VSENS`, `SENS_SRC`, `SENS_SW` | 0,5 mm | 0,2 mm |
+| Power | `VBUS`, `USB_5V`, `VIN_EXT`, `VIN_F`, `VIN_OR`, `BUCK_SW`, `+5V`, `+3V3`, `VSENS`, `SENS_SRC`, `SENS_SW` | 0,5 mm | 0,2 mm |
 | GND | `GND` | 0,4 mm | 0,2 mm |
 | USB | `USB_DP`, `USB_DN` | 0,2 mm | 0,15 mm |
 
@@ -224,11 +253,12 @@ do D- atrás do USB-C.
   filtro Pi (**C2/C4/C8**, **FB1**) colados nele. **J3 (tampa)** na borda direita.
 - **J4 (fonte)** na borda inferior, à direita do J1, com os fios saindo para baixo.
   **F2** e **D3** ficam logo acima; **F1** e **D2**, à esquerda do J1. As duas
-  entradas se juntam no **U6**.
-- **C5 → U3** na parte de baixo. O tab do **U3** (`+3V3`) liga em cobre
-  sólido a uma área de 11 × 12 mm no Top (`U3_DISSIPACAO`) e, por 20 vias, a uma
-  ilha de 8,6 × 12 mm no Bottom (`U3_DISSIPACAO_B`). O GND de **C1/C6/C7** fica
-  fora dessa área, direto no plano.
+  entradas se juntam no **D4** e no **C5**.
+- **Conversor (U3)** na parte de baixo, longe da antena e do conector do sensor.
+  **C1** e **C12** colados à entrada; **C13** e **L1** colados ao `BUCK_SW`, que
+  fica pequeno. **R19/R20** ficam do lado oposto ao L1 e leem a tensão depois de
+  **C6/C7/C15**, ligados por uma área de `+3V3` no Top (`SAIDA_3V3`).
+- **U6** e **C16** (opção de 5 V, não montados) acima do **D4**.
 - **Chave do sensor** (**R12/R13**, **Q1**, **Q2**) à direita do **FB1**.
 - **U5**, **R9** e **R18** colados no **J3**. **TP3/TP5/TP6** (GND, TX0, RX0)
   juntos na borda direita, para ligar um conversor USB-serial.
@@ -242,14 +272,14 @@ do D- atrás do USB-C.
   subindo pela direita do módulo com D+ por fora. No USB-C, A7 (D-) desce por
   uma via atrás dos pads e volta ao Top entre as trilhas. O GND e o VBUS do U2
   ficam presos entre D+ e D- e saem por vias.
-- **Alimentação pré-roteada** (`preroute_efuse` e `preroute_3v3`): ligações do U6,
-  tronco do `+3V3` do U3 até o U1 e a ida até o J3. O `preroute_vsens` liga o U4.
+- **Alimentação pré-roteada** (`preroute_power` e `preroute_3v3`): entrada, conversor,
+  tronco do `+3V3` até o U1 e a ida até o J3. O `preroute_vsens` liga o U4.
 - **Restante pelo Freerouting 1.9**, com o GND do Bottom passado como plano.
-  O Bottom ficou quase inteiro de GND: cerca de 135 mm de trilha, metade em
+  O Bottom ficou quase inteiro de GND: cerca de 140 mm de trilha, metade em
   `+3V3` e `LED_STATUS`, o resto em trechos curtos.
 - **J3 → U5 pré-roteado** (`preroute_tampa`), para o surto do cabo passar pelo
   USBLC6 antes dos resistores.
-- **Costura de GND**: 76 vias em grade de 4 mm (`add_gnd_stitching`), postas
+- **Costura de GND**: 81 vias em grade de 4 mm (`add_gnd_stitching`), postas
   depois do roteamento, unem os planos do Top e do Bottom.
 - **GND** em zona nas duas camadas, com alívio térmico (a blindagem do J1 liga
   direto). Ilhas sem conexão são removidas.
@@ -300,11 +330,11 @@ existe em outros Pythons. Fora da GUI, o script define `KICAD7_FOOTPRINT_DIR`
 - [x] **Furos de fixação e tamanho da placa**: mantidos. A caixa será impressa em 3D
       em volta da placa ([medidas](docs/medidas_para_caixa.md)).
 - [ ] **Revisão manual das rotas automáticas**: o Freerouting deixou alguns
-      desvios que podem ser limpos à mão (por exemplo, o `UART1_RX` em volta do `SW2`).
+      desvios que podem ser limpos à mão (por exemplo, a UART do sensor em volta do `SW2`).
 - [ ] **Prensa-cabos**: um cabo com conector não passa no PG7 (3 a 6,5 mm). No
       sensor, dá para soltar os terminais do housing JST-PH, passar os fios e
       encaixar de novo. O cabo da fonte passa em um PG7 comum, sem o plugue.
-- [ ] **Fonte**: confirmar que a escolhida é de 5 V DC, 1 A ou mais.
+- [ ] **Fonte**: confirmar que é de 5 a 12 V DC, 1 A ou mais, e a tensão certa para o cabo.
 - [ ] **Borne J4**: o footprint é o do Phoenix PT 1,5/2-3,5-H (passo de 3,5 mm,
       furo de 1,2 mm). Conferir com o desenho do `C474892` e no *3D Placement
       Preview* o tamanho do pino e o lado da entrada dos fios, que é a borda da placa.
@@ -312,22 +342,24 @@ existe em outros Pythons. Fora da GUI, o script define `KICAD7_FOOTPRINT_DIR`
       fora. Aceito no protótipo; medir o sinal Wi-Fi dentro da caixa.
 - [x] **Gerbers e furação**: `production/gerbers_jlcpcb.zip`. Gerar de novo se a PCB mudar.
 - [ ] **Rotação no CPL**: `cpl_jlcpcb.csv` usa os ângulos do KiCad. Conferir o
-      pino 1 de J1 a J4, U1 a U6, Q1, Q2 e D1 a D3 no *3D Placement Preview*.
+      pino 1 de J1 a J4, U1 a U5, Q1, Q2 e D1 a D4 no *3D Placement Preview*.
 
 ## Opções do pedido na JLCPCB
 
 2 camadas, 66 × 50 mm, FR-4 de 1,6 mm, cobre de 1 oz, HASL sem chumbo, furo
 mínimo de 0,3 mm. Montagem *Economic* só no Top, com `bom_jlcpcb.csv` e
 `cpl_jlcpcb.csv`. O J4 é a única peça de furo: a JLCPCB cobra a solda à parte
-(cerca de US$ 3,50 por pedido em 2026-12-27) e pode levar um dia a mais. **R13 e R17 ficam sem montar**: não estão na BOM.
+(cerca de US$ 3,50 por pedido em 2026-12-27) e pode levar um dia a mais. **R13, R17, U6 e C16 ficam sem montar**: não estão na BOM.
 
 ## Pontos para conferir antes do pedido
 
-- **Códigos LCSC**: conferidos em 2026-12-26 na LCSC/JLCPCB os de U3, F1, J2/J3,
+- **Códigos LCSC**: conferidos em 2026-12-26 na LCSC/JLCPCB os de F1, J2/J3,
   FB1, C9/C11, D1, Q1 e Q2. `C56390104` (F1) existe: JDTfuse 1206L075/16J, 750 mA/16 V.
   Estoque e classe *Basic*/*Extended* mudam: confira no dia do pedido.
-- **`+3V3` na bancada**: medir a ondulação durante a transmissão Wi-Fi.
-- **Códigos novos na Rev 1.2**: `C474892` (J4), `C128401` (U6), `C8598` (D2/D3) e
-  `C23024` (R20). J4 e U6 são *Extended*; confira a classe de D2/D3 e R20.
-- **Teste da entrada na bancada**, antes de ligar o sensor: fonte de 5 V, fios
-  invertidos e 12 V com limite de corrente. Nos dois últimos, TP1 deve ficar em 0 V.
+- **`+3V3` na bancada**: medir a ondulação do conversor parado e durante a transmissão Wi-Fi, com
+  5 V e com 12 V, e ver se a leitura do sensor muda.
+- **Códigos novos nas Rev 1.2 e 1.3**: `C474892` (J4), `C3200405` (U3), `C167874` (L1),
+  `C113958` (D4), `C8598` (D2/D3), `C25819` (R19) e `C22809` (R20). J4, U3, L1 e D4
+  são *Extended*; confira a classe de D2/D3, R19 e R20.
+- **Teste da entrada na bancada**, antes de ligar o sensor: fonte de 5 V, 12 V
+  e fios invertidos, com limite de corrente. Invertido, TP1 deve ficar em 0 V.

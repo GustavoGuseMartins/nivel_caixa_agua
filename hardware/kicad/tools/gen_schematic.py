@@ -245,40 +245,6 @@ ESP_RIGHT = [
 ESP_BOTTOM = [("9", "GND", "power_in", -2.54), ("19", "EPAD", "passive", 2.54)]
 
 
-# eFuse TPS25200 (WSON-6): (numero, nome, tipo, x, y, ângulo)
-EFUSE_PINS = [
-    ("6", "IN", "power_in", -10.16, 2.54, 0),
-    ("4", "EN", "input", -10.16, -2.54, 0),
-    ("1", "OUT", "power_out", 10.16, 2.54, 180),
-    ("2", "ILIM", "passive", 10.16, 0, 180),
-    ("3", "~{FAULT}", "open_collector", 10.16, -2.54, 180),
-    ("5", "GND", "power_in", -2.54, -7.62, 90),
-    ("7", "EP", "passive", 2.54, -7.62, 90),
-]
-
-
-def efuse_symbol_text():
-    font = "(effects (font (size 1.27 1.27)))"
-    pins = "\n".join(
-        f'      (pin {et} line (at {fmt(x)} {fmt(y)} {a}) (length 2.54) (name "{name}" {font}) (number "{num}" {font}))'
-        for num, name, et, x, y, a in EFUSE_PINS)
-    return f"""  (symbol "TPS25200DRV" (in_bom yes) (on_board yes)
-    (property "Reference" "U" (at -7.62 6.35 0) (effects (font (size 1.27 1.27)) (justify left)))
-    (property "Value" "TPS25200DRV" (at -2.54 6.35 0) (effects (font (size 1.27 1.27)) (justify left)))
-    (property "Footprint" "Package_SON:WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm" (at 0 -12.7 0) (effects (font (size 1.27 1.27)) hide))
-    (property "Datasheet" "https://www.ti.com/lit/ds/symlink/tps25200.pdf" (at 0 -15.24 0) (effects (font (size 1.27 1.27)) hide))
-    (property "ki_keywords" "eFuse overvoltage clamp current limit 5V" (at 0 0 0) (effects (font (size 1.27 1.27)) hide))
-    (property "ki_description" "5V eFuse, 20V input tolerant, 5.4V output clamp" (at 0 0 0) (effects (font (size 1.27 1.27)) hide))
-    (symbol "TPS25200DRV_0_1"
-      (rectangle (start -7.62 5.08) (end 7.62 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))
-    )
-    (symbol "TPS25200DRV_1_1"
-{pins}
-    )
-  )
-"""
-
-
 def local_library_text():
     W, H = 10.16, 20.32
     font = "(effects (font (size 1.27 1.27)))"
@@ -304,7 +270,7 @@ def local_library_text():
       {chr(10).join('      ' + p for p in pins)}
     )
   )
-{efuse_symbol_text()})
+)
 """
 
 
@@ -371,20 +337,23 @@ COMPONENTS = [
         props={"Reference": (1.905, -0.635, "left"), "Value": (1.905, 1.27, "left")},
         nets={"1": "VBUS", "2": "USB_5V"},
     ),
-    C("C5", "10uF 25V X5R", "C15850", g(60, 22), "+5V", "GND", FP_C0805),
     dict(
-        # LDO estável com cerâmico (ESR zero) e queda máx. de 0,7 V a 1 A. Mesma
-        # pinagem do AMS1117 (1 GND, 2/tab OUT, 3 IN), daí o símbolo reaproveitado.
-        # Entrada: 5,5 V no máximo recomendado, 6 V absoluto.
-        ref="U3", lib="Regulator_Linear:AMS1117-3.3", value="TLV1117LV33DCYR",
-        fp="Package_TO_SOT_SMD:SOT-223-3_TabPin2", lcsc="C15578", at=g(70, 21),
-        datasheet="https://www.ti.com/lit/ds/symlink/tlv1117lv.pdf",
-        props={"Reference": (0, -8.89, None), "Value": (0, -6.35, None)},
-        nets={"3": "+5V", "2": "+3V3", "1": "GND"},
+        # Conversor step-down: 3,8 a 30 V na entrada (32 V absoluto), 500 kHz com RT
+        # solto. EN solto = sempre ligado (pull-up interno).
+        ref="U3", lib="Regulator_Switching:TPS62933", value="TPS62933DRLR",
+        fp="Package_TO_SOT_SMD:SOT-583-8", lcsc="C3200405", at=g(66, 22),
+        nets={"3": "VIN_OR", "2": NC, "1": NC, "4": "GND", "5": "BUCK_SW", "6": "BUCK_BST", "7": "BUCK_SS", "8": "BUCK_FB"},
     ),
-    C("C1", "100nF 50V X7R", "C14663", g(80, 22), "+3V3", "GND"),
-    C("C6", "10uF 25V X5R", "C15850", g(87, 22), "+3V3", "GND", FP_C0805),
-    C("C7", "10uF 25V X5R", "C15850", g(94, 22), "+3V3", "GND", FP_C0805),
+    C("C13", "100nF 50V X7R", "C14663", g(75, 20), "BUCK_BST", "BUCK_SW"),
+    dict(ref="L1", lib="Device:L_Small", value="4.7uH 3.2A", fp="Inductor_SMD:L_Changjiang_FNR4030S",
+         lcsc="C167874", at=g(81, 22), nets={"1": "BUCK_SW", "2": "+3V3"}),
+    C("C6", "10uF 25V X5R", "C15850", g(86, 22), "+3V3", "GND", FP_C0805),
+    C("C7", "10uF 25V X5R", "C15850", g(93, 22), "+3V3", "GND", FP_C0805),
+    C("C15", "10uF 25V X5R", "C15850", g(100, 22), "+3V3", "GND", FP_C0805),
+    # 0,8 V x (1 + 47/15) = 3,31 V
+    R("R19", "47k 1%", "C25819", g(75, 33), "+3V3", "BUCK_FB"),
+    R("R20", "15k 1%", "C22809", g(81, 33), "BUCK_FB", "GND"),
+    C("C14", "100nF 50V X7R", "C14663", g(87, 33), "BUCK_SS", "GND"),  # partida em ~15 ms
     # ---------------- Filtro Pi + sensor A02YYUW ----------------
     dict(
         ref="FB1", lib="Device:FerriteBead_Small", value="600R@100MHz",
@@ -491,8 +460,8 @@ COMPONENTS = [
         nets={"1": "SENS_EN", "2": "GND", "3": "SENS_GATE_N"},
     ),
     R("R16", "10k 1%", "C25804", g(9, 98), "+3V3", "SENS_EN"),
-    # ---------------- Entrada da fonte (borne) + USB: diodos e eFuse ----------------
-    # Uso normal: fonte de 5 V no J4. O USB-C serve para gravar, com a caixa aberta.
+    # ---------------- Entrada da fonte (borne) + USB: diodos e TVS ----------------
+    # Uso normal: fonte de 5 a 12 V no J4. O USB-C serve para gravar, com a caixa aberta.
     dict(
         ref="J4", lib="Connector:Screw_Terminal_01x02", value="KF350-3.5-2P",
         fp="TerminalBlock_Phoenix:TerminalBlock_Phoenix_PT-1,5-2-3.5-H_1x02_P3.50mm_Horizontal",
@@ -510,17 +479,21 @@ COMPONENTS = [
     dict(ref="D2", lib="Device:D_Schottky_Small", value="B5819W", fp="Diode_SMD:D_SOD-123", lcsc="C8598",
          at=g(55, 95), nets={"1": "VIN_OR", "2": "USB_5V"}),
     C("C12", "10uF 25V X5R", "C15850", g(63, 92), "VIN_OR", "GND", FP_C0805),
-    # eFuse: aguenta 20 V na entrada, limita a saída a 5,55 V e desliga acima de
-    # ~7,6 V. É o que salva a placa de uma fonte de 9 ou 12 V ligada por engano.
+    # Surto em cabo longo: grampeia em ~24 V; U3 suporta 32 V e D2/D3, 40 V
+    dict(ref="D4", lib="Device:D_Zener_Small", value="SMAJ15A", fp="Diode_SMD:D_SMA", lcsc="C113958",
+         at=g(71, 92), nets={"1": "VIN_OR", "2": "GND"}),
+    C("C1", "100nF 50V X7R", "C14663", g(77, 92), "VIN_OR", "GND"),
+    C("C5", "10uF 25V X5R", "C15850", g(83, 92), "VIN_OR", "GND", FP_C0805),
+    # Opção de sensor em 5 V (não montada): U6 e C16 junto com R13, no lugar do R12
     dict(
-        ref="U6", lib=f"{LOCAL_LIB}:TPS25200DRV", value="TPS25200DRVR",
-        fp="Package_SON:WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm", lcsc="C128401", at=g(77, 92),
-        nets={"6": "VIN_OR", "4": "EFUSE_EN", "1": "+5V", "2": "EFUSE_ILIM", "3": NC, "5": "GND", "7": "GND"},
+        ref="U6", lib="Regulator_Linear:HT75xx-1-SOT89", value="HT7550-1",
+        fp="Package_TO_SOT_SMD:SOT-89-3", lcsc="C16106", at=g(93, 92), dnp=True,
+        nets={"2": "VIN_OR", "3": "+5V", "1": "GND"},
     ),
-    R("R20", "300k 1%", "C23024", g(89, 92), "VIN_OR", "EFUSE_EN"),
-    R("R19", "100k 1%", "C25803", g(95, 92), "EFUSE_ILIM", "GND"),  # limite de ~1 A
+    dict(ref="C16", lib="Device:C_Small", value="10uF 25V X5R", fp=FP_C0805, lcsc="C15850", at=g(100, 92), dnp=True,
+         nets={"1": "+5V", "2": "GND"}),
     # ---------------- Pontos de teste ----------------
-    TP("TP1", "5V", g(72, 107), "+5V"),
+    TP("TP1", "VIN", g(72, 107), "VIN_OR"),
     TP("TP2", "3V3", g(77, 107), "+3V3"),
     TP("TP3", "GND", g(82, 107), "GND"),
     TP("TP4", "EN", g(87, 107), "EN"),
@@ -529,32 +502,33 @@ COMPONENTS = [
     # ---------------- Flags de alimentação (ERC) ----------------
     dict(ref="#FLG01", lib="power:PWR_FLAG", value="PWR_FLAG", at=g(24, 44), nets={"1": "GND"}),
     dict(ref="#FLG02", lib="power:PWR_FLAG", value="PWR_FLAG", at=g(50, 26), nets={"1": "VBUS"}),
-    dict(ref="#FLG03", lib="power:PWR_FLAG", value="PWR_FLAG", at=g(64, 26), nets={"1": "VIN_OR"}),
+    dict(ref="#FLG03", lib="power:PWR_FLAG", value="PWR_FLAG", at=g(58, 26), nets={"1": "VIN_OR"}),
     dict(ref="#FLG04", lib="power:PWR_FLAG", value="PWR_FLAG", at=g(137, 26), nets={"1": "VSENS"}),
+    dict(ref="#FLG05", lib="power:PWR_FLAG", value="PWR_FLAG", at=g(50, 60), nets={"1": "+3V3"}),
 ]
 
 TEXTS = [
     # (texto, x, y, tamanho)
     ("1. USB-C (gravação e testes)", g(6, 9), 2.54),
-    ("2. PROTEÇÃO E REGULAÇÃO 3,3 V", g(50, 9), 2.54),
+    ("2. CONVERSOR 3,3 V", g(50, 9), 2.54),
     ("3. FILTRO PI + SENSOR A02YYUW (UART1 9600 bps)", g(104, 9), 2.54),
     ("4. NÚCLEO MCU ESP32-C3-WROOM-02", g(34, 52), 2.54),
     ("5. BOOT / STRAPPING / LED", g(100, 52), 2.54),
     ("6. INTERFACE DA TAMPA", g(132, 52), 2.54),
     ("7. ALIMENTAÇÃO DO SENSOR", g(6, 57), 2.54),
     ("8. PONTOS DE TESTE", g(70, 102.5), 2.54),
-    ("9. ENTRADA DA FONTE 5 V (borne)", g(34, 83), 2.54),
-    ("Fonte de 5 V (2 fios) no J4. USB-C só para gravar; os dois podem ficar ligados juntos.\n"
-     "Fonte invertida: D3 bloqueia. Fonte de 9 a 12 V: U6 desliga e a placa não liga.", g(34, 100), 1.27),
-    ("Montar SÓ UM: R12 = 3,3 V (padrão) ou R13 = 5 V.\n"
+    ("9. ENTRADA DA FONTE (5 a 12 V)", g(34, 83), 2.54),
+    ("Fonte de 5 a 12 V DC (2 fios) no J4. USB-C só para gravar; os dois podem ficar ligados juntos.\n"
+     "Fonte invertida: D3 bloqueia. Surto no cabo: D4. U6 e C16: não montados.", g(34, 100), 1.27),
+    ("Montar SÓ UM: R12 = 3,3 V (padrão) ou R13 + U6 + C16 = 5 V.\n"
      "Antes de usar 5 V, medir o TX do sensor: o ESP32-C3 não aceita 5 V.\n"
      "Se o TX for 5 V, montar R17 (10k) e trocar R7 por 5.1k.\n"
      "GPIO10: alto ou solto = sensor ligado; baixo = desligado.\n"
      "Ao desligar, pôr também GPIO5 em 0 (senão alimenta pelo RX).", g(6, 110), 1.27),
     ("Layout: U2 colado ao J1; D+/D- curtos, paralelos e com comprimento pareado.\n"
      "R1/R2: um resistor 5,1k independente por pino CC (nunca compartilhar).", g(6, 50), 1.27),
-    ("Cobre de VO (tab) do U3 com área de dissipação + vias térmicas.\n"
-     "U3 aceita no máximo 5,5 V na entrada: o U6 garante o limite.\n"
+    ("U3: C1, C12, C13 e L1 colados; nó BUCK_SW pequeno.\n"
+     "RT solto = 500 kHz. EN solto = sempre ligado.\n"
      "Somente MLCC (sem eletrolítico).", g(50, 36), 1.27),
     ("SEM CAPACITOR nas linhas UART: apenas R série 100R + USBLC6 (~3,5 pF).\n"
      "U4 e R7/R8 próximos de J2. VCC do sensor somente pela saída do filtro Pi.\n"
@@ -720,9 +694,9 @@ class Builder:
             [Sym("title_block"),
              [Sym("title"), "Monitor de Nível de Água - V0"],
              [Sym("date"), "2026-12-27"],
-             [Sym("rev"), "1.2"],
+             [Sym("rev"), "1.3"],
              [Sym("company"), "Monitor-Nivel-V0"],
-             [Sym("comment"), 1, "ESP32-C3-WROOM-02 + A02YYUW (UART) + fonte 5 V no borne"],
+             [Sym("comment"), 1, "ESP32-C3-WROOM-02 + A02YYUW (UART) + fonte 5 a 12 V no borne"],
              [Sym("comment"), 2, "Componentes somente no Top (JLCPCB Economic PCBA)"],
              [Sym("comment"), 3, "Gerado por hardware/kicad/tools/gen_schematic.py"]],
             [Sym("lib_symbols")] + list(self.lib_syms.values()),
