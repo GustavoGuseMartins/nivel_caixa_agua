@@ -104,10 +104,19 @@ PLACEMENT = {
     "C6": (15.4, 41.6, 180),
     "C7": (15.4, 44.6, 180),
     # USB-C na borda inferior + ESD colado ao conector
-    "J1": (46.0, BOARD_H - 3.15, 0),
-    "U2": (46.0, 35.6, 270),
-    "R1": (40.6, 39.4, 90),
-    "R2": (51.4, 39.4, 90),
+    "J1": (45.0, BOARD_H - 3.15, 0),
+    "U2": (45.0, 35.6, 270),
+    "R1": (39.8, 39.4, 90),
+    "R2": (50.2, 39.4, 90),
+    # Fonte de 5 V: borne na borda inferior, com os fios saindo para baixo
+    "J4": (52.9, 45.0, 0),
+    "F2": (53.6, 38.4, 90),
+    "D3": (49.9, 36.0, 0),
+    "D2": (36.6, 42.4, 180),
+    "U6": (37.0, 33.5, 0),
+    "C12": (40.4, 32.2, 0),
+    "R20": (40.2, 34.6, 180),
+    "R19": (34.9, 36.4, 270),
     # Strapping do GPIO2, pull-up do botão e interface da tampa (J3 à direita)
     "R11": (52.4, 10.4, 180),
     "R6": (52.4, 11.9, 180),
@@ -116,7 +125,7 @@ PLACEMENT = {
     "R9": (53.06, 29.2, 90),
     "J3": (61.2, 25.5, 90),
     # Pontos de teste: UART0 + GND juntos (console de reserva)
-    "TP1": (33.6, 40.6, 0),
+    "TP1": (31.0, 40.6, 0),
     "TP2": (24.6, 38.0, 0),
     "TP3": (60.2, 10.0, 0),
     "TP5": (60.2, 12.8, 0),
@@ -130,7 +139,8 @@ PLACEMENT = {
 NETCLASSES = {
     # nome: (largura da trilha, folga, via diâmetro, via furo, redes)
     "Default": (0.25, 0.2, 0.6, 0.3, []),
-    "Power": (0.5, 0.2, 0.8, 0.4, ["VBUS", "+5V", "+3V3", "VSENS", "SENS_SRC", "SENS_SW"]),
+    "Power": (0.5, 0.2, 0.8, 0.4, ["VBUS", "+5V", "+3V3", "VSENS", "SENS_SRC", "SENS_SW",
+                                      "VIN_EXT", "VIN_F", "VIN_OR", "USB_5V"]),
     "GND": (0.4, 0.2, 0.6, 0.3, ["GND"]),
     # USB FS (12 Mbit/s): 0,2 mm para passar entre os pads de 0,5 mm do USB-C
     "USB": (0.2, 0.15, 0.6, 0.3, ["USB_DP", "USB_DN"]),
@@ -155,8 +165,11 @@ U3_VIAS = [(x, y) for x in (18.6, 19.6, 23.4, 24.4) for y in (40.6, 41.8, 43.0, 
 
 SILK_LABELS = [
     # (texto, x, y, rotação, tamanho)
-    ("Monitor-Nivel-V0 Rev1.1", 38.0, 24.6, 0, 1.0),
-    ("J1 (5V USB-C)", 46.0, 40.0, 0, 0.8),
+    ("Monitor-Nivel-V0 Rev1.2", 38.0, 24.6, 0, 1.0),
+    ("J1 USB", 45.0, 40.4, 0, 0.8),
+    ("J4 FONTE 5V", 60.2, 38.0, 0, 0.8),
+    ("+5V", 52.9, 41.1, 0, 0.8),
+    ("GND", 56.6, 41.1, 0, 0.8),
     ("SW1 RST", 14.5, 5.0, 0, 0.8),
     ("SW2 BOOT", 14.5, 13.2, 0, 0.8),
     # J2: nomes do lado do sensor (chicote DFRobot), pino 1 embaixo
@@ -169,7 +182,7 @@ SILK_LABELS = [
     ("3V3", 27.2, 28.6, 0, 0.8),
     ("5V", 27.2, 30.4, 0, 0.8),
     # Pontos de teste
-    ("5V", 33.6, 39.1, 0, 0.8),
+    ("5V", 31.0, 39.0, 0, 0.8),
     ("3V3", 22.0, 38.0, 0, 0.8),
     ("GND", 57.7, 10.0, 0, 0.8),
     ("TX0", 57.7, 12.8, 0, 0.8),
@@ -188,11 +201,13 @@ REF_POS = {
     "R7": (15.2, 20.9, 0), "R8": (15.2, 25.1, 0),
     "C4": (13.6, 28.0, 0), "C2": (13.6, 29.8, 0), "C8": (11.2, 33.3, 0), "FB1": (15.0, 33.2, 0),
     "R12": (24.4, 27.4, 0), "R13": (21.6, 29.5, 0), "C11": (27.0, 32.0, 0), "R14": (24.4, 35.4, 0),
-    "R15": (18.7, 36.0, 0), "R16": (34.6, 33.6, 90), "Q1": (18.0, 29.5, 0), "R17": (18.6, 20.9, 0),
+    "R15": (18.7, 36.0, 0), "R16": (32.6, 35.9, 0), "U2": (42.4, 36.6, 0), "Q1": (18.0, 29.5, 0), "R17": (18.6, 20.9, 0),
     "C3": (27.5, 6.4, 0), "C10": (27.5, 11.2, 0),
     "C1": (12.8, 39.0, 0), "C6": (12.4, 41.6, 0), "C7": (12.4, 44.6, 0),
     "R9": (54.7, 29.2, 90), "R18": (54.7, 21.8, 90), "U5": (55.4, 28.0, 0),
-    "R1": (39.0, 39.4, 90), "R2": (53.0, 39.4, 90),
+    "R1": (41.2, 39.4, 90), "R2": (48.8, 39.4, 90),
+    "J4": None, "F2": (55.4, 38.4, 90), "D3": (49.9, 34.3, 0), "D2": (36.6, 40.7, 0), "U6": (37.0, 31.6, 0),
+    "C12": (40.4, 30.7, 0), "R20": (40.4, 35.8, 0), "R19": (36.5, 37.6, 0),
 }
 
 
@@ -407,7 +422,7 @@ def build():
     setup_rules(board)
     tb = board.GetTitleBlock()
     tb.SetTitle("Monitor de Nível de Água V0")
-    tb.SetRevision("1.1")
+    tb.SetRevision("1.2")
     tb.SetCompany("Monitor de Nível")
     tb.SetComment(0, "PCB 2 camadas, 1,6 mm, HASL sem chumbo")
     tb.SetComment(1, "SMD somente no Top Layer (JLCPCB Economic PCBA)")
@@ -581,10 +596,16 @@ def preroute_usb(board):
     # flow-through sob o U2 (1↔6 e 3↔4 são o mesmo nó no USBLC6)
     add_track(board, dn, [u2["4"], u2["3"]], w)
     add_track(board, dp, [u2["6"], u2["1"]], w)
+    # CC1 → R1 e CC2 → R2 por cima, deixando espaço para as vias do VBUS
+    (ax, ay), (rx, ry) = pad_xy(board, "J1", "A5"), pad_xy(board, "R1", "1")
+    add_track(board, nets["/CC1"], [(ax, ay), (ax, ry + 1.525), (ax - 0.4, ry + 1.125), (ax - 0.4, ry + 0.775),
+                                    (ax - 1.175, ry), (rx, ry)], w)
+    b5, r2 = pad_xy(board, "J1", "B5"), pad_xy(board, "R2", "1")
+    add_track(board, nets["/CC2"], [b5, (b5[0], r2[1] + 0.8), (b5[0] + 0.8, r2[1]), r2], w)
     # VBUS (pino 5) e GND (pino 2) do U2 por vias
     v5 = (u2["5"][0], u2["5"][1] + 1.45)
-    add_track(board, nets["+5V"], [u2["5"], v5], 0.3)
-    add_via(board, nets["+5V"], v5)
+    add_track(board, nets["/USB_5V"], [u2["5"], v5], 0.3)
+    add_via(board, nets["/USB_5V"], v5)
     v_gnd = (u2["2"][0], u2["2"][1] - 1.15)
     add_track(board, nets["GND"], [u2["2"], v_gnd], 0.3)
     add_via(board, nets["GND"], v_gnd)
@@ -616,6 +637,78 @@ def preroute_tampa(board):
     x, y = u5["5"]
     add_track(board, nets["+3V3"], [(x, y), (x + 1.3, y)], 0.4)
     add_via(board, nets["+3V3"], (x + 1.3, y))
+
+
+def preroute_efuse(board):
+    """Saídas do U6 em trilha estreita: a classe Power (0,5 mm) não cabe entre
+    os pads de 0,65 mm de passo. O pad térmico desce ao GND por duas vias."""
+    nets = board.GetNetsByName()
+    u6 = {n: pad_xy(board, "U6", n) for n in "1567"}
+    c12 = pad_xy(board, "C12", "1")
+    x, y = u6["6"]
+    add_track(board, nets["/VIN_OR"], [(x, y), (x + 0.9, y), c12], 0.35)
+    # VIN_OR do diodo do USB (D2) até o R20, ao lado do U6
+    k, r20 = pad_xy(board, "D2", "1"), pad_xy(board, "R20", "1")
+    add_track(board, nets["/VIN_OR"], [k, (k[0], r20[1] + 0.15 + r20[0] - k[0]), (r20[0], r20[1] + 0.15)], 0.5)
+    x, y = u6["1"]
+    add_track(board, nets["+5V"], [(x, y), (x - 0.9, y)], 0.35)
+    # +5V: U6 → R13 (opção de sensor em 5 V) por baixo do tronco de +3V3
+    r13 = pad_xy(board, "R13", "1")
+    va, vb = (x - 1.8, y - 0.85), (28.0, r13[1])
+    add_track(board, nets["+5V"], [(x - 0.9, y), va], 0.5)
+    add_track(board, nets["+5V"], [va, (va[0] - (va[1] - vb[1]), vb[1]), vb], 0.5, pcbnew.B_Cu)
+    add_track(board, nets["+5V"], [vb, r13], 0.5)
+    for v in (va, vb):
+        add_via(board, nets["+5V"], v, 0.8, 0.4)
+    # +5V → entrada do U3 e saída do U3 → tab, sem cortar o cobre de dissipação
+    add_track(board, nets["+5V"], [pad_xy(board, "TP1", "1"), pad_xy(board, "U3", "3")], 0.8)
+    # +5V: U6 → TP1, entre R16 e R19
+    tp1 = pad_xy(board, "TP1", "1")
+    add_track(board, nets["+5V"], [(x - 0.9, y), (34.35, y + 0.85), (34.35, 34.4), (tp1[0], 34.4 + 34.35 - tp1[0]), tp1],
+              0.5)
+    tx, ty, _ = PLACEMENT["U3"]
+    add_track(board, nets["+3V3"], [(tx + 3.15, ty), (tx - 3.15, ty)], 0.8)
+    x, y = u6["7"]
+    add_track(board, nets["GND"], [u6["5"], (x, y)], 0.25)
+    for dy in (-1.3, 1.3):
+        add_track(board, nets["GND"], [(x, y), (x, y + dy)], 0.4)
+        add_via(board, nets["GND"], (x, y + dy))
+
+
+def preroute_3v3(board):
+    """Tronco de +3V3 do U3 até perto do U1, curto e no Top. Sem isto o
+    autorroteador dá a volta pela borda da placa."""
+    r5 = pad_xy(board, "R5", "1")
+    add_track(board, board.GetNetsByName()["+3V3"],
+              [pad_xy(board, "TP2", "1"), (29.0, 38.0), (31.4, 35.6), (31.4, 28.0), (r5[0], 28.0 - (31.4 - r5[0])), r5],
+              0.5)
+    # último trecho pelo Bottom, sob as trilhas do U1, até o C10
+    net = board.GetNetsByName()["+3V3"]
+    c10 = pad_xy(board, "C10", "1")
+    va, vb = (24.4, r5[1]), (c10[0], c10[1] + 1.5)
+    add_track(board, net, [r5, va], 0.5)
+    add_track(board, net, [va, (va[0], vb[1] + vb[0] - va[0]), vb], 0.5, pcbnew.B_Cu)
+    add_track(board, net, [vb, c10], 0.5)
+    for v in (va, vb):
+        add_via(board, net, v, 0.8, 0.4)
+    # lado do conector da tampa (U5, R6 e R11): pouca corrente, pelo Bottom
+    u5 = pad_xy(board, "U5", "5")
+    va, vb = (31.4, 28.9), (u5[0] + 1.5, u5[1])  # vb: via do preroute_tampa
+    add_track(board, net, [va, (vb[0] - (va[1] - vb[1]), va[1]), vb], 0.3, pcbnew.B_Cu)
+    add_via(board, net, va)
+
+
+def preroute_vsens(board):
+    """VSENS do U4 até o C4: o pino 5 fica cercado pelas duas linhas do
+    sensor e só sai por via."""
+    net = board.GetNetsByName()["/VSENS"]
+    u4, u4_gnd, c4 = pad_xy(board, "U4", "5"), pad_xy(board, "U4", "2"), pad_xy(board, "C4", "1")
+    va, vb = ((u4[0] + u4_gnd[0]) / 2 + 0.1, u4[1]), (c4[0], c4[1] - 1.5)
+    add_track(board, net, [u4, va], 0.25)
+    add_track(board, net, [va, (va[0], vb[1] - (va[0] - vb[0])), vb], 0.3, pcbnew.B_Cu)
+    add_track(board, net, [vb, c4], 0.3)
+    for v in (va, vb):
+        add_via(board, net, v)
 
 
 def add_gnd_stitching(board, step=4.0):
@@ -758,6 +851,9 @@ def main():
     board = build()
     preroute_usb(board)
     preroute_tampa(board)
+    preroute_efuse(board)
+    preroute_3v3(board)
+    preroute_vsens(board)
     board.Save(PCB)
     # Recarrega para que as classes de rede do .kicad_pro sejam aplicadas
     board = pcbnew.LoadBoard(PCB)

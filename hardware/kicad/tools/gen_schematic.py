@@ -245,6 +245,40 @@ ESP_RIGHT = [
 ESP_BOTTOM = [("9", "GND", "power_in", -2.54), ("19", "EPAD", "passive", 2.54)]
 
 
+# eFuse TPS25200 (WSON-6): (numero, nome, tipo, x, y, ângulo)
+EFUSE_PINS = [
+    ("6", "IN", "power_in", -10.16, 2.54, 0),
+    ("4", "EN", "input", -10.16, -2.54, 0),
+    ("1", "OUT", "power_out", 10.16, 2.54, 180),
+    ("2", "ILIM", "passive", 10.16, 0, 180),
+    ("3", "~{FAULT}", "open_collector", 10.16, -2.54, 180),
+    ("5", "GND", "power_in", -2.54, -7.62, 90),
+    ("7", "EP", "passive", 2.54, -7.62, 90),
+]
+
+
+def efuse_symbol_text():
+    font = "(effects (font (size 1.27 1.27)))"
+    pins = "\n".join(
+        f'      (pin {et} line (at {fmt(x)} {fmt(y)} {a}) (length 2.54) (name "{name}" {font}) (number "{num}" {font}))'
+        for num, name, et, x, y, a in EFUSE_PINS)
+    return f"""  (symbol "TPS25200DRV" (in_bom yes) (on_board yes)
+    (property "Reference" "U" (at -7.62 6.35 0) (effects (font (size 1.27 1.27)) (justify left)))
+    (property "Value" "TPS25200DRV" (at -2.54 6.35 0) (effects (font (size 1.27 1.27)) (justify left)))
+    (property "Footprint" "Package_SON:WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm" (at 0 -12.7 0) (effects (font (size 1.27 1.27)) hide))
+    (property "Datasheet" "https://www.ti.com/lit/ds/symlink/tps25200.pdf" (at 0 -15.24 0) (effects (font (size 1.27 1.27)) hide))
+    (property "ki_keywords" "eFuse overvoltage clamp current limit 5V" (at 0 0 0) (effects (font (size 1.27 1.27)) hide))
+    (property "ki_description" "5V eFuse, 20V input tolerant, 5.4V output clamp" (at 0 0 0) (effects (font (size 1.27 1.27)) hide))
+    (symbol "TPS25200DRV_0_1"
+      (rectangle (start -7.62 5.08) (end 7.62 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))
+    )
+    (symbol "TPS25200DRV_1_1"
+{pins}
+    )
+  )
+"""
+
+
 def local_library_text():
     W, H = 10.16, 20.32
     font = "(effects (font (size 1.27 1.27)))"
@@ -270,7 +304,7 @@ def local_library_text():
       {chr(10).join('      ' + p for p in pins)}
     )
   )
-)
+{efuse_symbol_text()})
 """
 
 
@@ -328,14 +362,14 @@ COMPONENTS = [
     dict(
         ref="U2", lib="Power_Protection:USBLC6-2SC6", value="USBLC6-2SC6",
         fp="Package_TO_SOT_SMD:SOT-23-6", lcsc="C7519", at=g(40, 33),
-        nets={"1": "USB_DP", "6": "USB_DP", "3": "USB_DN", "4": "USB_DN", "5": "+5V", "2": "GND"},
+        nets={"1": "USB_DP", "6": "USB_DP", "3": "USB_DN", "4": "USB_DN", "5": "USB_5V", "2": "GND"},
     ),
     # ---------------- Proteção e regulação 3,3 V ----------------
     dict(
         ref="F1", lib="Device:Polyfuse_Small", value="PTC 750mA/16V",
         fp="Fuse:Fuse_1206_3216Metric", lcsc="C56390104", at=g(54, 20),
         props={"Reference": (1.905, -0.635, "left"), "Value": (1.905, 1.27, "left")},
-        nets={"1": "VBUS", "2": "+5V"},
+        nets={"1": "VBUS", "2": "USB_5V"},
     ),
     C("C5", "10uF 25V X5R", "C15850", g(60, 22), "+5V", "GND", FP_C0805),
     dict(
@@ -457,30 +491,61 @@ COMPONENTS = [
         nets={"1": "SENS_EN", "2": "GND", "3": "SENS_GATE_N"},
     ),
     R("R16", "10k 1%", "C25804", g(9, 98), "+3V3", "SENS_EN"),
+    # ---------------- Entrada da fonte (borne) + USB: diodos e eFuse ----------------
+    # Uso normal: fonte de 5 V no J4. O USB-C serve para gravar, com a caixa aberta.
+    dict(
+        ref="J4", lib="Connector:Screw_Terminal_01x02", value="KF350-3.5-2P",
+        fp="TerminalBlock_Phoenix:TerminalBlock_Phoenix_PT-1,5-2-3.5-H_1x02_P3.50mm_Horizontal",
+        lcsc="C474892", at=g(39, 92), nets={"1": "VIN_EXT", "2": "GND"},
+    ),
+    dict(
+        ref="F2", lib="Device:Polyfuse_Small", value="PTC 750mA/16V",
+        fp="Fuse:Fuse_1206_3216Metric", lcsc="C56390104", at=g(44, 92),
+        props={"Reference": (1.905, -0.635, "left"), "Value": (1.905, 1.27, "left")},
+        nets={"1": "VIN_EXT", "2": "VIN_F"},
+    ),
+    # D3 bloqueia fonte invertida; D2 e D3 impedem que uma entrada alimente a outra
+    dict(ref="D3", lib="Device:D_Schottky_Small", value="B5819W", fp="Diode_SMD:D_SOD-123", lcsc="C8598",
+         at=g(55, 90), nets={"1": "VIN_OR", "2": "VIN_F"}),
+    dict(ref="D2", lib="Device:D_Schottky_Small", value="B5819W", fp="Diode_SMD:D_SOD-123", lcsc="C8598",
+         at=g(55, 95), nets={"1": "VIN_OR", "2": "USB_5V"}),
+    C("C12", "10uF 25V X5R", "C15850", g(63, 92), "VIN_OR", "GND", FP_C0805),
+    # eFuse: aguenta 20 V na entrada, limita a saída a 5,55 V e desliga acima de
+    # ~7,6 V. É o que salva a placa de uma fonte de 9 ou 12 V ligada por engano.
+    dict(
+        ref="U6", lib=f"{LOCAL_LIB}:TPS25200DRV", value="TPS25200DRVR",
+        fp="Package_SON:WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm", lcsc="C128401", at=g(77, 92),
+        nets={"6": "VIN_OR", "4": "EFUSE_EN", "1": "+5V", "2": "EFUSE_ILIM", "3": NC, "5": "GND", "7": "GND"},
+    ),
+    R("R20", "300k 1%", "C23024", g(89, 92), "VIN_OR", "EFUSE_EN"),
+    R("R19", "100k 1%", "C25803", g(95, 92), "EFUSE_ILIM", "GND"),  # limite de ~1 A
     # ---------------- Pontos de teste ----------------
-    TP("TP1", "5V", g(64, 100), "+5V"),
-    TP("TP2", "3V3", g(70, 100), "+3V3"),
-    TP("TP3", "GND", g(76, 100), "GND"),
-    TP("TP4", "EN", g(82, 100), "EN"),
-    TP("TP5", "U0TXD", g(88, 100), "U0TXD"),
-    TP("TP6", "U0RXD", g(94, 100), "U0RXD"),
+    TP("TP1", "5V", g(72, 107), "+5V"),
+    TP("TP2", "3V3", g(77, 107), "+3V3"),
+    TP("TP3", "GND", g(82, 107), "GND"),
+    TP("TP4", "EN", g(87, 107), "EN"),
+    TP("TP5", "U0TXD", g(92, 107), "U0TXD"),
+    TP("TP6", "U0RXD", g(97, 107), "U0RXD"),
     # ---------------- Flags de alimentação (ERC) ----------------
     dict(ref="#FLG01", lib="power:PWR_FLAG", value="PWR_FLAG", at=g(24, 44), nets={"1": "GND"}),
     dict(ref="#FLG02", lib="power:PWR_FLAG", value="PWR_FLAG", at=g(50, 26), nets={"1": "VBUS"}),
-    dict(ref="#FLG03", lib="power:PWR_FLAG", value="PWR_FLAG", at=g(64, 26), nets={"1": "+5V"}),
+    dict(ref="#FLG03", lib="power:PWR_FLAG", value="PWR_FLAG", at=g(64, 26), nets={"1": "VIN_OR"}),
     dict(ref="#FLG04", lib="power:PWR_FLAG", value="PWR_FLAG", at=g(137, 26), nets={"1": "VSENS"}),
 ]
 
 TEXTS = [
     # (texto, x, y, tamanho)
-    ("1. ENTRADA USB-C (5 V + USB nativa)", g(6, 9), 2.54),
+    ("1. USB-C (gravação e testes)", g(6, 9), 2.54),
     ("2. PROTEÇÃO E REGULAÇÃO 3,3 V", g(50, 9), 2.54),
     ("3. FILTRO PI + SENSOR A02YYUW (UART1 9600 bps)", g(104, 9), 2.54),
     ("4. NÚCLEO MCU ESP32-C3-WROOM-02", g(34, 52), 2.54),
     ("5. BOOT / STRAPPING / LED", g(100, 52), 2.54),
     ("6. INTERFACE DA TAMPA", g(132, 52), 2.54),
     ("7. ALIMENTAÇÃO DO SENSOR", g(6, 57), 2.54),
-    ("8. PONTOS DE TESTE", g(62, 94), 2.54),
+    ("8. PONTOS DE TESTE", g(70, 102.5), 2.54),
+    ("9. ENTRADA DA FONTE 5 V (borne)", g(34, 83), 2.54),
+    ("Fonte de 5 V (2 fios) no J4. USB-C só para gravar; os dois podem ficar ligados juntos.\n"
+     "Fonte invertida: D3 bloqueia. Fonte de 9 a 12 V: U6 desliga e a placa não liga.", g(34, 100), 1.27),
     ("Montar SÓ UM: R12 = 3,3 V (padrão) ou R13 = 5 V.\n"
      "Antes de usar 5 V, medir o TX do sensor: o ESP32-C3 não aceita 5 V.\n"
      "Se o TX for 5 V, montar R17 (10k) e trocar R7 por 5.1k.\n"
@@ -489,7 +554,7 @@ TEXTS = [
     ("Layout: U2 colado ao J1; D+/D- curtos, paralelos e com comprimento pareado.\n"
      "R1/R2: um resistor 5,1k independente por pino CC (nunca compartilhar).", g(6, 50), 1.27),
     ("Cobre de VO (tab) do U3 com área de dissipação + vias térmicas.\n"
-     "U3 aceita no máximo 5,5 V na entrada: só fonte USB de 5 V.\n"
+     "U3 aceita no máximo 5,5 V na entrada: o U6 garante o limite.\n"
      "Somente MLCC (sem eletrolítico).", g(50, 36), 1.27),
     ("SEM CAPACITOR nas linhas UART: apenas R série 100R + USBLC6 (~3,5 pF).\n"
      "U4 e R7/R8 próximos de J2. VCC do sensor somente pela saída do filtro Pi.\n"
@@ -497,7 +562,7 @@ TEXTS = [
      "  -> CONFIRMAR com multímetro no lote comprado antes do layout.", g(104, 49), 1.27),
     ("Antena na borda da PCB: keep-out de cobre em TODAS as camadas\n"
      "(zona já incluída no footprint MonitorNivel:ESP32-C3-WROOM-02).\n"
-     "C3 e C10 colados ao pino 3V3 do U1. GPIO3 = pino RTC (wake-up de deep sleep).", g(34, 104), 1.27),
+     "C3 e C10 colados ao pino 3V3 do U1. GPIO3 = pino RTC (wake-up de deep sleep).", g(34, 109), 1.27),
     ("GPIO8 e GPIO2: strapping, pull-up obrigatório; não ligar cargas ao GND.\n"
      "D1 controlado por firmware no GPIO7 (ativo alto).", g(100, 100), 1.27),
     ("R9 = 100R: serve para LED comum e para LED de painel com resistor interno.\n"
@@ -654,11 +719,11 @@ class Builder:
             [Sym("uuid"), ROOT_UUID], [Sym("paper"), "A3"],
             [Sym("title_block"),
              [Sym("title"), "Monitor de Nível de Água - V0"],
-             [Sym("date"), "2026-12-26"],
-             [Sym("rev"), "1.1"],
+             [Sym("date"), "2026-12-27"],
+             [Sym("rev"), "1.2"],
              [Sym("company"), "Monitor-Nivel-V0"],
-             [Sym("comment"), 1, "ESP32-C3-WROOM-02 + A02YYUW (UART) + USB-C 5 V"],
-             [Sym("comment"), 2, "SMD somente no Top Layer (JLCPCB Economic PCBA)"],
+             [Sym("comment"), 1, "ESP32-C3-WROOM-02 + A02YYUW (UART) + fonte 5 V no borne"],
+             [Sym("comment"), 2, "Componentes somente no Top (JLCPCB Economic PCBA)"],
              [Sym("comment"), 3, "Gerado por hardware/kicad/tools/gen_schematic.py"]],
             [Sym("lib_symbols")] + list(self.lib_syms.values()),
         ]

@@ -74,12 +74,20 @@ def main():
               [[value, ",".join(refs), fp, lcsc] for (value, fp, lcsc), refs in groups.items()])
 
     board = pcbnew.LoadBoard(gen_pcb.PCB)
+    board.BuildConnectivity()
+    missing = board.GetConnectivity().GetUnconnectedCount(False)
+    if missing:
+        sys.exit(f"a PCB ainda tem {missing} ligações por fazer")
     rows = []
     for ref in sorted(mounted, key=ref_key):
         fp = board.FindFootprintByReference(ref)
         if fp is None:
             sys.exit(f"{ref} não está na PCB")
         pos = fp.GetPosition()
+        if fp.GetAttributes() & pcbnew.FP_THROUGH_HOLE:
+            # origem no pino 1: a JLCPCB espera o centro da peça
+            xs, ys = zip(*((p.GetPosition().x, p.GetPosition().y) for p in fp.Pads()))
+            pos = pcbnew.VECTOR2I((min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2)
         rows.append([ref, f"{pcbnew.ToMM(pos.x):.4f}mm", f"{-pcbnew.ToMM(pos.y):.4f}mm",
                      "Top" if fp.GetLayer() == pcbnew.F_Cu else "Bottom", f"{fp.GetOrientationDegrees() % 360:g}"])
     write_csv("cpl_jlcpcb.csv", ["Designator", "Mid X", "Mid Y", "Layer", "Rotation"], rows)

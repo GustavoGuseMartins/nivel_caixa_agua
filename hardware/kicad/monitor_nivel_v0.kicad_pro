@@ -308,6 +308,38 @@
         "pattern": "/SENS_SW"
       },
       {
+        "netclass": "Power",
+        "pattern": "VIN_EXT"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "/VIN_EXT"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "VIN_F"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "/VIN_F"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "VIN_OR"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "/VIN_OR"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "USB_5V"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "/USB_5V"
+      },
+      {
         "netclass": "GND",
         "pattern": "GND"
       },

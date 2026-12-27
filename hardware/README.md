@@ -1,4 +1,4 @@
-# Hardware — Monitor de Nível de Água V0
+# Hardware — Monitor de Nível de Água V0 (placa Rev 1.2)
 
 ```text
 hardware/
@@ -61,10 +61,10 @@ python3 hardware/kicad/tools/check_netlist.py /tmp/net.net
 > momento em que você começar a mexer no KiCad, abandone o script (ou faça as
 > mudanças nos dois lugares).
 
-O verificador confere as 30 redes e as regras do projeto: nenhum capacitor nas
+O verificador confere as 36 redes e as regras do projeto: nenhum capacitor nas
 linhas UART, CC1/CC2 com resistores independentes de 5,1 k, pull-ups em
-`EN`/`GPIO8`/`GPIO9`/`GPIO3`/`GPIO2`, 10 µF junto do U1, `+3V3` fora dos cabos e
-só uma opção de alimentação do sensor montada.
+`EN`/`GPIO8`/`GPIO9`/`GPIO3`/`GPIO2`, 10 µF junto do U1, `+3V3` fora dos cabos,
+USB-C e fonte passando por D2/D3 e U6 e só uma opção de alimentação do sensor montada.
 
 O `kicad-cli` 7 não tem ERC. Com o KiCad 8 ou mais novo:
 
@@ -72,7 +72,7 @@ O `kicad-cli` 7 não tem ERC. Com o KiCad 8 ou mais novo:
 kicad-cli sch erc --severity-all -o /tmp/erc.rpt hardware/kicad/monitor_nivel_v0.kicad_sch
 ```
 
-Na Rev 1.1 o ERC do KiCad 9.0.8 deu 0 erros. Os 76 avisos são todos
+Na Rev 1.2 o ERC do KiCad 9.0.8 deu 0 erros. Os 81 avisos são todos
 `lib_symbol_mismatch`: os símbolos vêm da biblioteca do KiCad 7.
 
 ## Mapa de redes (resumo)
@@ -80,7 +80,12 @@ Na Rev 1.1 o ERC do KiCad 9.0.8 deu 0 erros. Os 76 avisos são todos
 | Rede | Ligações |
 |---|---|
 | `VBUS` | J1 VBUS → F1 (PTC) |
-| `+5V` | F1 → U2.VBUS, C5, U3.VI, R13 (não montado), TP1 |
+| `USB_5V` | F1 → U2.VBUS, D2 |
+| `VIN_EXT` | J4.1 (positivo da fonte) → F2 (PTC); J4.2 é GND |
+| `VIN_F` | F2 → D3 |
+| `VIN_OR` | D2 e D3 → C12, U6 (entrada), R20 |
+| `EFUSE_EN` / `EFUSE_ILIM` | R20 300 k (liga o U6) / R19 100 k (limite de cerca de 1 A) |
+| `+5V` | U6 (saída) → C5, U3.VI, R13 (não montado), TP1 |
 | `+3V3` | U3.VO, C1, C6, C7, U1.3V3, C3, C10, pull-ups, R12, U5.VBUS, TP2 |
 | `SENS_SRC` | R12 (de `+3V3`) ou R13 (de `+5V`) → Q1, R14, C11 |
 | `SENS_SW` | Q1 → FB1 |
@@ -101,6 +106,28 @@ Na Rev 1.1 o ERC do KiCad 9.0.8 deu 0 erros. Os 76 avisos são todos
 Sem conexão (NC): IO0, IO1, J3.1 e SBU1/SBU2. Os pads
 de fixação (MP) de J2/J3 vão ao GND.
 
+## O que mudou na Rev 1.2
+
+A placa passa a ser alimentada por uma fonte de 5 V com fio, no borne J4. O USB-C
+serve só para gravar o firmware antes de fechar a caixa.
+
+| Mudança | Motivo |
+|---|---|
+| J4, borne de 2 vias (`+5V` e `GND`) | Recebe os fios da fonte, com o plugue P4 cortado |
+| F2, PTC de 750 mA | Curto na placa ou no cabo |
+| D3, B5819W | Fios invertidos: não passa corrente e a placa não liga |
+| D2, B5819W | USB-C e fonte podem ficar ligados juntos, sem um alimentar o outro |
+| U6, TPS25200 | Corta a saída com entrada acima de cerca de 7,6 V e segura em 5,55 V no máximo. Suporta até 20 V: com uma fonte de 9 ou 12 V a placa só não liga |
+
+### Ligar a fonte
+
+1. Conferir na etiqueta da fonte: **5 V DC**, 1 A ou mais. Não usar fonte acima de
+   20 V nem fonte AC.
+2. Cortar o plugue, passar o cabo pelo prensa-cabo e desencapar cerca de 6 mm.
+3. Com o multímetro, achar o positivo. No plugue P4 costuma ser o pino central,
+   mas isso varia.
+4. Positivo em `+5V` e negativo em `GND`. Medir 4,2 a 5,2 V entre TP1 e TP3.
+
 ## O que mudou na Rev 1.1
 
 | Mudança | Motivo |
@@ -118,7 +145,7 @@ de fixação (MP) de J2/J3 vão ao GND.
 ### Alimentação do sensor
 
 O `A02YYUW` trabalha de 3,3 a 5 V, então em 3,3 V está no limite mínimo. Para
-passar a 5 V:
+passar a 5 V (na Rev 1.2, cerca de 4,6 V depois do PTC e do diodo):
 
 1. Meça o TX do sensor alimentado em 5 V, fora da placa. O ESP32-C3 não aceita
    5 V no pino.
@@ -140,7 +167,7 @@ baixar o GPIO5, o sensor continua recebendo energia pelo pino RX.
 2. **R11 10 k de pull-up no GPIO2** (não estava na BOM). O GPIO2 é strapping e a
    Espressif recomenda nível alto no boot. Usa o mesmo código Basic do R3–R6
    (`C25804`), então não gera taxa extra.
-3. **U2 (USBLC6) referenciado no `+5V`, depois do F1**: um surto prolongado
+3. **U2 (USBLC6) referenciado no `USB_5V`, depois do F1**: um surto prolongado
    passa pelo PTC antes de chegar ao diodo de clamp.
 4. **J2, ordem dos pinos**: segui o chicote padrão DFRobot (1 VCC vermelho,
    2 GND preto, 3 RX amarelo, 4 TX branco). O sensor ainda não foi comprado,
@@ -157,14 +184,14 @@ baixar o GPIO5, o sensor continua recebendo energia pelo pino RX.
    com as vias do EPAD trocadas de 15× 0,2 mm por 9× 0,3 mm (furo mínimo da
    JLCPCB em 2 camadas). Pads e keep-out da antena são os mesmos.
 
-## PCB (layout V0, primeira versão)
+## PCB
 
 ![Top](docs/monitor_nivel_v0_pcb_top.png)
 
 | Item | Valor |
 |---|---|
 | Placa | 66 × 50 mm, cantos R2, 2 camadas, 1,6 mm, HASL sem chumbo |
-| Montagem | todos os componentes no **Top** (Economic PCBA, um estêncil) |
+| Montagem | todos os componentes no **Top** (Economic PCBA, um estêncil). O J4 é de furo e tem solda à parte |
 | Fixação | 4 furos M3 (3,2 mm, NPTH) a 3,5 mm das bordas; a caixa impressa em 3D segue a placa |
 | Regras | trilha mín. 0,15 mm, folga mín. 0,15 mm, via 0,6/0,3 mm, furo mín. 0,3 mm, cobre a 0,4 mm da borda |
 
@@ -173,7 +200,7 @@ Classes de rede (ficam no `.kicad_pro`):
 | Classe | Redes | Trilha | Folga |
 |---|---|---|---|
 | Default | sinais | 0,25 mm | 0,2 mm |
-| Power | `VBUS`, `+5V`, `+3V3`, `VSENS`, `SENS_SRC`, `SENS_SW` | 0,5 mm | 0,2 mm |
+| Power | `VBUS`, `USB_5V`, `VIN_EXT`, `VIN_F`, `VIN_OR`, `+5V`, `+3V3`, `VSENS`, `SENS_SRC`, `SENS_SW` | 0,5 mm | 0,2 mm |
 | GND | `GND` | 0,4 mm | 0,2 mm |
 | USB | `USB_DP`, `USB_DN` | 0,2 mm | 0,15 mm |
 
@@ -195,7 +222,10 @@ do D- atrás do USB-C.
   encosta na máscara.
 - **J2 (sensor)** na borda esquerda, com **U4**, **R7/R8** e os capacitores do
   filtro Pi (**C2/C4/C8**, **FB1**) colados nele. **J3 (tampa)** na borda direita.
-- **F1 → C5 → U3** na parte de baixo. O tab do **U3** (`+3V3`) liga em cobre
+- **J4 (fonte)** na borda inferior, à direita do J1, com os fios saindo para baixo.
+  **F2** e **D3** ficam logo acima; **F1** e **D2**, à esquerda do J1. As duas
+  entradas se juntam no **U6**.
+- **C5 → U3** na parte de baixo. O tab do **U3** (`+3V3`) liga em cobre
   sólido a uma área de 11 × 12 mm no Top (`U3_DISSIPACAO`) e, por 20 vias, a uma
   ilha de 8,6 × 12 mm no Bottom (`U3_DISSIPACAO_B`). O GND de **C1/C6/C7** fica
   fora dessa área, direto no plano.
@@ -212,13 +242,14 @@ do D- atrás do USB-C.
   subindo pela direita do módulo com D+ por fora. No USB-C, A7 (D-) desce por
   uma via atrás dos pads e volta ao Top entre as trilhas. O GND e o VBUS do U2
   ficam presos entre D+ e D- e saem por vias.
+- **Alimentação pré-roteada** (`preroute_efuse` e `preroute_3v3`): ligações do U6,
+  tronco do `+3V3` do U3 até o U1 e a ida até o J3. O `preroute_vsens` liga o U4.
 - **Restante pelo Freerouting 1.9**, com o GND do Bottom passado como plano.
-  O Bottom ficou quase inteiro de GND: cerca de 145 mm de trilha, a maior parte
-  de `+3V3`, `+5V` e `LED_STATUS`, mais trechos curtos de `UART1_TX`, `VBUS`,
-  UART0 e do cruzamento do D-.
+  O Bottom ficou quase inteiro de GND: cerca de 135 mm de trilha, metade em
+  `+3V3` e `LED_STATUS`, o resto em trechos curtos.
 - **J3 → U5 pré-roteado** (`preroute_tampa`), para o surto do cabo passar pelo
   USBLC6 antes dos resistores.
-- **Costura de GND**: 81 vias em grade de 4 mm (`add_gnd_stitching`), postas
+- **Costura de GND**: 76 vias em grade de 4 mm (`add_gnd_stitching`), postas
   depois do roteamento, unem os planos do Top e do Bottom.
 - **GND** em zona nas duas camadas, com alívio térmico (a blindagem do J1 liga
   direto). Ilhas sem conexão são removidas.
@@ -269,23 +300,26 @@ existe em outros Pythons. Fora da GUI, o script define `KICAD7_FOOTPRINT_DIR`
 - [x] **Furos de fixação e tamanho da placa**: mantidos. A caixa será impressa em 3D
       em volta da placa ([medidas](docs/medidas_para_caixa.md)).
 - [ ] **Revisão manual das rotas automáticas**: o Freerouting deixou alguns
-      desvios que podem ser limpos à mão (por exemplo, o laço de `+3V3` em volta
-      do `C9` e o caminho longo do `+5V` até o `R13`).
+      desvios que podem ser limpos à mão (por exemplo, o `UART1_RX` em volta do `SW2`).
 - [ ] **Prensa-cabos**: um cabo com conector não passa no PG7 (3 a 6,5 mm). No
       sensor, dá para soltar os terminais do housing JST-PH, passar os fios e
-      encaixar de novo. No USB-C, escolher prensa-cabo bipartido ou com inserto
-      de borracha cortado, que aceite o cabo já montado.
+      encaixar de novo. O cabo da fonte passa em um PG7 comum, sem o plugue.
+- [ ] **Fonte**: confirmar que a escolhida é de 5 V DC, 1 A ou mais.
+- [ ] **Borne J4**: o footprint é o do Phoenix PT 1,5/2-3,5-H (passo de 3,5 mm,
+      furo de 1,2 mm). Conferir com o desenho do `C474892` e no *3D Placement
+      Preview* o tamanho do pino e o lado da entrada dos fios, que é a borda da placa.
 - [ ] **Antena**: há placa sob a antena, e a Espressif prefere a antena para
       fora. Aceito no protótipo; medir o sinal Wi-Fi dentro da caixa.
 - [x] **Gerbers e furação**: `production/gerbers_jlcpcb.zip`. Gerar de novo se a PCB mudar.
 - [ ] **Rotação no CPL**: `cpl_jlcpcb.csv` usa os ângulos do KiCad. Conferir o
-      pino 1 de J1 a J3, U1 a U5, Q1, Q2 e D1 no *3D Placement Preview*.
+      pino 1 de J1 a J4, U1 a U6, Q1, Q2 e D1 a D3 no *3D Placement Preview*.
 
 ## Opções do pedido na JLCPCB
 
 2 camadas, 66 × 50 mm, FR-4 de 1,6 mm, cobre de 1 oz, HASL sem chumbo, furo
 mínimo de 0,3 mm. Montagem *Economic* só no Top, com `bom_jlcpcb.csv` e
-`cpl_jlcpcb.csv`. **R13 e R17 ficam sem montar**: não estão na BOM.
+`cpl_jlcpcb.csv`. O J4 é a única peça de furo: a JLCPCB cobra a solda à parte
+(cerca de US$ 3,50 por pedido em 2026-12-27) e pode levar um dia a mais. **R13 e R17 ficam sem montar**: não estão na BOM.
 
 ## Pontos para conferir antes do pedido
 
@@ -293,4 +327,7 @@ mínimo de 0,3 mm. Montagem *Economic* só no Top, com `bom_jlcpcb.csv` e
   FB1, C9/C11, D1, Q1 e Q2. `C56390104` (F1) existe: JDTfuse 1206L075/16J, 750 mA/16 V.
   Estoque e classe *Basic*/*Extended* mudam: confira no dia do pedido.
 - **`+3V3` na bancada**: medir a ondulação durante a transmissão Wi-Fi.
-- **Fonte**: usar só fonte USB de 5 V. O U3 aceita no máximo 5,5 V na entrada.
+- **Códigos novos na Rev 1.2**: `C474892` (J4), `C128401` (U6), `C8598` (D2/D3) e
+  `C23024` (R20). J4 e U6 são *Extended*; confira a classe de D2/D3 e R20.
+- **Teste da entrada na bancada**, antes de ligar o sensor: fonte de 5 V, fios
+  invertidos e 12 V com limite de corrente. Nos dois últimos, TP1 deve ficar em 0 V.

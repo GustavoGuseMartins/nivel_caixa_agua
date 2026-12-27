@@ -76,6 +76,9 @@ def main(path):
         errors.append("REGRA: montar R12 (3,3 V) e deixar R13 (5 V) sem montar")
     if comps_on("+3V3") & {"J2", "J3"}:
         errors.append("REGRA: +3V3 não pode ir direto a um conector de cabo")
+    # as duas entradas só chegam ao +5V pelos diodos e pelo eFuse
+    if comps_on("+5V") & {"J1", "J4", "F1", "F2", "D2", "D3"} or not {"D2", "D3", "U6"} <= comps_on("VIN_OR"):
+        errors.append("REGRA: USB e fonte devem passar por D2/D3 e U6 antes do +5V")
     if "C10" not in comps_on("+3V3"):
         errors.append("REGRA: falta o 10 uF (C10) junto do U1")
 
