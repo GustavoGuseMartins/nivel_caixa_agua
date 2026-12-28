@@ -1,4 +1,4 @@
-# Haste fixa (v9). X = da beirada externa para o centro da caixa d'agua; Z = 0 no topo da borda. mm
+# Haste fixa (v10). X = da beirada externa para o centro da caixa d'agua; Z = 0 no topo da borda. mm
 import cadquery as cq, math, os
 from shapely.geometry import LineString
 def box(x0,x1,y0,y1,z0,z1): return cq.Workplane().box(x1-x0,y1-y0,z1-z0,centered=False).translate((x0,y0,z0))
@@ -13,7 +13,7 @@ LB=float(os.environ.get('BORDA','32'))   # largura da borda: de fora ate a pared
 INC=.2                 # inclinacao media da parede (fichas: 0,11 a 0,27)
 PAD=2.0                # espessura da borracha do pe
 wall=lambda z:LB+max(0,(-z-12))*INC
-SCR4=[(y,z) for y in(-10,10) for z in(-3.2,-15.2)]
+SCR4=[(y,z) for y in(-10,10) for z in(-3.2,-10.6)]
 CH=1.6; CW=3.2         # canal fechado para 2 fios PTFE 24 AWG (1,2 mm)
 def path():
     r=3.2;c=(-2+r,2-r);arc=[(c[0]+r*math.cos(math.radians(t)),c[1]+r*math.sin(math.radians(t))) for t in range(180,89,-6)]

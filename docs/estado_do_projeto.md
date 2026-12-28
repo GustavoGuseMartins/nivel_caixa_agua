@@ -13,22 +13,18 @@ real.
 | Parte | Versão | Estado | Detalhes |
 |---|---|---|---|
 | Placa | Rev 1.5, 38 × 46,5 mm | Gerbers, BOM e CPL prontos; não fabricada | [`hardware/README.md`](../hardware/README.md) |
-| Caixa e haste | v9, haste fixa | STL e STEP prontos; não impressos | [`mechanical/README.md`](../mechanical/README.md) |
+| Caixa e haste | v10, haste fixa, sensor por fora | STL e STEP prontos; não impressos | [`mechanical/README.md`](../mechanical/README.md) |
 | Firmware | V0 | Compila e passa nos testes em computador; não rodou em placa | [`firmware/README.md`](../firmware/README.md) |
 | Backend | V0 | Testado com Postgres e Mosquitto reais; sem deploy na VPS | [`software/backend/README.md`](../software/backend/README.md) |
 | App | V0 | Testes e bundle passam; o app nativo nunca foi compilado | [`software/mobile/README.md`](../software/mobile/README.md) |
 | Marca | Trest | Logo em SVG | [`marca/trest-logo.svg`](../marca/trest-logo.svg) |
 
-## Próxima decisão: qual sensor usar
+## Próxima decisão: confirmar a compra do sensor
 
-| Opção | A favor | Contra |
-|---|---|---|
-| `A02YYU`, sem carcaça | Cabe na caixa v9 | Não foi encontrado em loja brasileira |
-| `A02YYUW`, com carcaça | Vendido no Brasil | Exige redesenhar a caixa, cerca de 3 cm mais larga |
-
-Essa escolha trava a impressão da caixa (peças 01, 02, 10 e 11). Os gabaritos G1 e G3 não dependem dela.
-O nome `A02YYUW` aparece no firmware e na documentação da placa porque foi o sensor da
-especificação original.
+A caixa v10 foi desenhada para o `A02YYUW`, com carcaça, pelas medidas do desenho de um anúncio que
+está em avaliação. A compra não foi confirmada, e o modo de saída (automático ou por comando) também
+não; o modo não muda a caixa. As peças 01 e 02 esperam o sensor em mãos, conferido no gabarito G2.
+O `A02YYU`, sem carcaça, ficou de lado: não foi encontrado em loja brasileira.
 
 ## Decisões
 
@@ -51,6 +47,7 @@ especificação original.
 ### Caixa e haste
 
 - Haste **fixa**. A versão ajustável (v8) foi descartada; primeiro imprimir a fixa.
+- Sensor com carcaça preso por fora, embaixo da caixa, que guarda só a placa.
 - Fios em canal fechado dentro da haste.
 - P4 fêmea no aparelho, com anel em volta do plugue da fonte, no lugar de prensa-cabo.
 - Logo em baixo relevo, sem cor.
@@ -73,16 +70,16 @@ As decisões técnicas completas estão em [`architecture.md`](architecture.md).
 
 ### Antes de fabricar a placa
 
-- [ ] Escolher o sensor, comprá-lo e conferir a ordem dos fios e a tensão do TX.
+- [ ] Comprar o sensor e conferir a ordem dos fios e a tensão do TX.
 - [ ] Conferir o borne `C474892` com o footprint da placa.
 - [ ] Conferir a altura do conector `C265102` (J2) no desenho da JST.
 - [ ] Conferir as rotações das peças na prévia 3D da JLCPCB.
 
 ### Antes de imprimir a caixa
 
-- [ ] Imprimir os gabaritos G1 (borda) e G3 (conector) e medir. O G2 confere os tubos do sensor.
+- [ ] Imprimir os gabaritos G1 (borda) e G3 (conector) e medir. O G2 confere o corpo e as abas do sensor.
 - [ ] Escolher a haste e a borracha do pé pela largura medida.
-- [ ] Redesenhar a caixa, se o sensor escolhido for o `A02YYUW`.
+- [ ] Conferir se o plugue do sensor passa pelo furo do fundo (10,8 × 8,8 mm).
 
 ### Testes em bancada e em campo
 
@@ -90,7 +87,7 @@ As decisões técnicas completas estão em [`architecture.md`](architecture.md).
 - [ ] Sensor real: valores sem eco e perto demais, e as margens do filtro (50 mm, 5 % e 60 %), que
       são estimativas.
 - [ ] Umidade: a ficha do sensor pede até 80 %, sem condensação. É o maior risco dentro da caixa d'água.
-- [ ] Wi-Fi com a caixa fechada: o plástico fica a menos de 1 mm da antena.
+- [ ] Wi-Fi com a caixa fechada: o plástico fica a menos de 1 mm da antena, e o sensor, cerca de 7 mm abaixo.
 - [ ] Haste: 2 kg na ponta por 24 horas. O cálculo supõe a emenda perfeita.
 - [ ] Vedação da caixa e do conector contra respingo.
 - [ ] Pareamento, troca de Wi-Fi, OTA e recuperação com placa e celular reais.
@@ -113,3 +110,4 @@ As decisões técnicas completas estão em [`architecture.md`](architecture.md).
 | 27/12/2026 | CI, prova de posse, placa Rev 1.1, pareamento e regras contra falsa "caixa vazia" | 4 a 8 |
 | 28/12/2026 | Placa Rev 1.5 | 9 |
 | 28/12/2026 | Caixa e haste v9, logo e este documento | 10 |
+| 28/12/2026 | Caixa e haste v10, para o sensor com carcaça | PRNUM |

@@ -38,7 +38,7 @@ Monorepo do aparelho **Trest**: firmware (ESP32-C3), backend, app, placa e caixa
 | 4 | Backend, motor de alertas, push, OTA e deploy | ✅ testado (unidade, Postgres e Mosquitto reais); deploy na VPS pendente |
 | 5 | App React Native | ✅ testes, typecheck e bundle; falta testar em celular e com a placa |
 | — | Placa Rev 1.5 | ✅ arquivos de fabricação prontos; falta fabricar e testar |
-| — | Caixa e haste v9 | ✅ arquivos de impressão prontos; falta imprimir, testar e escolher o sensor |
+| — | Caixa e haste v10 | ✅ arquivos de impressão prontos; falta comprar o sensor, imprimir e testar |
 
 Decisões e questões abertas: [`docs/architecture.md`](docs/architecture.md).
 
