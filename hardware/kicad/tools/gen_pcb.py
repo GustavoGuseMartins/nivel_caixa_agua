@@ -76,26 +76,25 @@ PLACEMENT = {
     "R4": (6.85, 15.55, 270),
     "R5": (35.5, 13.9, 0),
     "R11": (29.05, 9.6, 270),
-    "R10": (12.85, 21.5, 0),
-    "D1": (14.45, 23.2, 180),
+    "D1": (14.75, 23.2, 180),
     # Sensor A02YYUW: J2 na borda esquerda, ESD e filtro Pi ao lado
-    "J2": (5.2, 27.4, 90),
-    "U4": (11.2, 26.35, 0),
+    "J2": (5.0, 27.4, 270),
+    "U4": (12.2, 28.2, 180),
     "R7": (6.85, 18.8, 270),
-    "R8": (10.65, 23.7, 0),
+    "R8": (11.65, 23.65, 0),
     "R17": (6.85, 11.75, 270),
-    "C4": (6.5, 35.05, 0),
-    "C2": (15.1, 34.3, 0),
-    "C8": (11.55, 29.25, 180),
-    "FB1": (15.1, 29.35, 180),
+    "C4": (13.8, 21.5, 0),
+    "C2": (15.2, 34.3, 0),
+    "C8": (11.85, 25.45, 180),
+    "FB1": (15.8, 29.35, 180),
     # Chave do sensor
-    "Q1": (18.5, 28.4, 270),
+    "Q1": (19.1, 28.4, 270),
     "Q2": (21.45, 22.7, 270),
-    "R12": (17.55, 24.8, 270),
-    "R14": (15.1, 25.65, 180),
+    "R12": (18.05, 24.8, 270),
+    "R14": (15.8, 25.65, 180),
     "R15": (20.55, 25.55, 0),
     "R16": (24.95, 21.65, 0),
-    "C11": (15.1, 27.45, 180),
+    "C11": (15.8, 27.45, 180),
     # Conversor de 3,3 V: C1/C12 colados à entrada, L1 e C13 ao SW, FB longe do L1
     "U3": (13.05, 39.8, 180),
     "C1": (15.1, 39.3, 90),
@@ -111,27 +110,25 @@ PLACEMENT = {
     # USB-C na borda inferior + ESD colado ao conector
     "J1": (24.43, 43.35, 0),
     "U2": (24.43, 32.75, 270),
-    "R1": (19.23, 35.9, 90),
+    "R1": (19.35, 35.9, 90),
     "R2": (28.25, 35.9, 90),
     "F1": (27.45, 31.9, 90),
     "D2": (19.55, 32.8, 0),
     # Fonte de 5 a 12 V: borne na borda inferior, com os fios saindo para baixo
     "J4": (32.15, 41.5, 0),
     "F2": (32.7, 36.6, 180),
-    "D3": (15.95, 36.4, 0),
-    "D4": (11.65, 34.35, 270),
-    "C5": (15.3, 32.35, 0),
+    "D3": (16.15, 36.4, 0),
+    "D4": (11.92, 34.35, 270),
+    "C5": (15.4, 32.35, 0),
     # Interface da tampa: J3 na borda direita
-    "J3": (32.8, 28.6, 270),
-    "U5": (33.45, 20, 0),
+    "SW3": (33.5, 24.5, 180),
     "R6": (32.05, 13.9, 0),
-    "R9": (16.05, 21.5, 0),
-    "R18": (33.3, 16.5, 270),
+    "R9": (16.8, 21.5, 0),
     # Pontos de teste
     "TP1": (17.35, 42.35, 90),
     "TP2": (3.75, 35.3, 180),
     "TP3": (2.5, 44.95, 90),
-    "TP4": (10.15, 21.75, 0),
+    "TP4": (11.2, 21.6, 0),
     "TP5": (31.35, 16.4, 0),
     "TP6": (27.6, 25.5, 180),
 }
@@ -167,7 +164,7 @@ OUT_3V3 = (2.65, 36.8, 5.8, 43.1)
 SILK_LABELS = [
     # (texto, x, y, rotação, tamanho)
     ("SENSOR", 9.2, 33.7, 90, 0.8),
-    ("TAMPA", 28.7, 21.9, 90, 0.8),
+    ("BOTAO", 33.5, 20.9, 0, 0.8),
     ("+", 29.85, 41.5, 0, 0.8),
     ("BOOT", 33.75, 6.2, 0, 0.8),
     ("RST", 3.1, 16.45, 90, 0.8),
@@ -175,7 +172,7 @@ SILK_LABELS = [
     ("VIN", 17.35, 43.9, 0, 0.8),
     ("3V3", 1.6, 35.3, 0, 0.8),
     ("GND", 4.6, 45.6, 0, 0.8),
-    ("EN", 8.5, 21.75, 0, 0.8),
+    ("EN", 7.9, 20.8, 0, 0.8),
     ("TX", 29.6, 16.4, 0, 0.8),
     ("RX", 27.6, 27.0, 0, 0.8),
 ]
@@ -183,11 +180,9 @@ SILK_LABELS = [
 # Serigrafia de baixo: nome da placa e pinagem, sem espaço no Top
 SILK_BOTTOM = [
     ("Monitor-Nivel-V0", 19.0, 22.5, 0, 1.2),
-    ("Rev1.4", 19.0, 24.6, 0, 1.2),
+    ("Rev1.5", 19.0, 24.6, 0, 1.2),
     ("J2 SENSOR A02YYUW", 19.0, 27.4, 0, 1.0),
     ("1 VCC  2 GND  3 RX  4 TX", 19.0, 29.0, 0, 1.0),
-    ("J3 TAMPA", 19.0, 31.4, 0, 1.0),
-    ("1 NC  2 LED  3 BTN  4 GND", 19.0, 33.0, 0, 1.0),
     ("J4 5-12V DC, + no quadrado", 19.0, 35.4, 0, 1.0),
 ]
 
@@ -402,7 +397,7 @@ def build():
     setup_rules(board)
     tb = board.GetTitleBlock()
     tb.SetTitle("Monitor de Nível de Água V0")
-    tb.SetRevision("1.4")
+    tb.SetRevision("1.5")
     tb.SetCompany("Monitor de Nível")
     tb.SetComment(0, "PCB 2 camadas, 1,6 mm, HASL sem chumbo")
     tb.SetComment(1, "SMD somente no Top Layer (JLCPCB Economic PCBA)")
@@ -636,11 +631,21 @@ def preroute_power(board):
     add_track(board, gnd, [g1, g12, vb], 0.4)
 
     # GND do U4 e do U5 (preso entre as duas linhas do cabo) por via ao lado do pino
-    for ref, dx in (("U4", -1.1), ("U5", -1.2)):
+    for ref, dx in (("U4", 0.93),):
         g = pad(ref, "2")
         v = (g[0] + dx, g[1])
         add_track(board, gnd, [g, v], 0.3)
         add_via(board, gnd, v)
+
+    # +3V3 dos pull-ups da direita (R5, R6, R11), pelo Bottom
+    v33 = board.FindNet("+3V3")
+    r16, r6, r5 = pad("R16", "1"), pad("R6", "1"), pad("R5", "1")
+    va, vb = (24.4, 22.65), (33.75, 12.95)
+    add_track(board, v33, [r16, (r16[0], 22.35), va], 0.35)
+    add_via(board, v33, va)
+    add_track(board, v33, [va, (29.6, 22.65), (33.75, 18.5), vb], 0.35, pcbnew.B_Cu)
+    add_via(board, v33, vb)
+    add_track(board, v33, [r6, (32.17, 12.95), (33.72, 12.95), r5], 0.35)
 
     # SW → C13 → L1 e bootstrap
     sw, bst = nets["/BUCK_SW"], nets["/BUCK_BST"]

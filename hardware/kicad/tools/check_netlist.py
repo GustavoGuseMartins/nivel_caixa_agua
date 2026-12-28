@@ -74,7 +74,7 @@ def main(path):
     # sensor em 3,3 V pelo R12
     if "R12" in dnp or "R12" not in comps_on("SENS_SRC"):
         errors.append("REGRA: montar R12 (sensor em 3,3 V)")
-    if comps_on("+3V3") & {"J2", "J3"}:
+    if comps_on("+3V3") & {"J2"}:
         errors.append("REGRA: +3V3 não pode ir direto a um conector de cabo")
     # as duas entradas se juntam só depois dos diodos, no VIN_OR, que nunca vai ao sensor
     if comps_on("VIN_OR") & {"J1", "J4", "F1", "F2", "R12", "Q1"} or not {"D2", "D3", "D4", "U3"} <= comps_on("VIN_OR"):

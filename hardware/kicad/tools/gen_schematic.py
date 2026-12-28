@@ -376,7 +376,7 @@ COMPONENTS = [
     dict(
         ref="J2", lib="Connector_Generic_MountingPin:Conn_01x04_MountingPin",
         value="JST-PH 4P SENSOR",
-        fp="Connector_JST:JST_PH_B4B-PH-SM4-TB_1x04-1MP_P2.00mm_Vertical", lcsc="C160354", at=g(148, 37),
+        fp="Connector_JST:JST_PH_S4B-PH-SM4-TB_1x04-1MP_P2.00mm_Horizontal", lcsc="C265102", at=g(148, 37),
         # Ordem padrão do chicote DFRobot A02YYUW: vermelho VCC, preto GND,
         # amarelo RX (entrada do sensor), branco TX (saída do sensor).
         # CONFIRMAR NO LOTE COMPRADO antes de fechar o layout.
@@ -389,7 +389,7 @@ COMPONENTS = [
         nets={
             "1": "+3V3", "2": "EN",
             "18": NC, "17": NC, "16": "GPIO2_STRAP", "15": "BTN_TAMPA",
-            "3": "UART1_RX", "4": "UART1_TX", "5": "LED_STATUS", "6": "LED_DBG",
+            "3": "UART1_RX", "4": "UART1_TX", "5": "LED_STATUS", "6": NC,
             "7": "GPIO8_STRAP", "8": "BOOT", "10": "SENS_EN",
             "13": "USB_DN", "14": "USB_DP",
             "11": "U0RXD", "12": "U0TXD",
@@ -415,30 +415,19 @@ COMPONENTS = [
         fp="Button_Switch_SMD:SW_Push_1P1T_XKB_TS-1187A", lcsc="C318884", at=g(110, 74),
         nets={"1": "BOOT", "2": "GND"},
     ),
-    # LED interno D1 (GPIO7, ativo em nível alto)
-    R("R10", "1k 1%", "C21190", g(104, 86), "LED_DBG", "LED_DBG_A"),
+    # ---------------- Interface da tampa: LED e botão na própria placa ----------------
+    # LED de status (GPIO6, ativo em nível alto), visto pela tampa por um tubo de luz
+    R("R9", "100R 1%", "C22775", g(104, 86), "LED_STATUS", "LED_A"),
     dict(
         ref="D1", lib="Device:LED_Small", value="LED 0603",
         fp="LED_SMD:LED_0603_1608Metric", lcsc="C2286", at=g(112, 92),
-        nets={"2": "LED_DBG_A", "1": "GND"},
+        nets={"2": "LED_A", "1": "GND"},
     ),
-    # ---------------- Interface da tampa ----------------
     R("R6", "10k 1%", "C25804", g(136, 62), "+3V3", "BTN_TAMPA"),
-    # 100R serve para LED comum (~13 mA) e para LED de painel com resistor interno;
-    # em curto no cabo o GPIO6 fornece no máximo ~33 mA.
-    R("R9", "100R 1%", "C22775", g(142, 62), "LED_STATUS", "LED_OUT"),
-    R("R18", "1k 1%", "C21190", g(134, 86), "BTN_TAMPA", "BTN_IN"),
     dict(
-        ref="U5", lib="Power_Protection:USBLC6-2SC6", value="USBLC6-2SC6",
-        fp="Package_TO_SOT_SMD:SOT-23-6", lcsc="C7519", at=g(146, 87),
-        nets={"1": "BTN_IN", "6": "BTN_IN", "3": "LED_OUT", "4": "LED_OUT", "5": "+3V3", "2": "GND"},
-    ),
-    dict(
-        ref="J3", lib="Connector_Generic_MountingPin:Conn_01x04_MountingPin",
-        value="JST-PH 4P TAMPA",
-        fp="Connector_JST:JST_PH_B4B-PH-SM4-TB_1x04-1MP_P2.00mm_Vertical", lcsc="C160354", at=g(154, 64),
-        # pino 1 aberto: o 3,3 V principal não sai da placa
-        nets={"1": NC, "2": "LED_OUT", "3": "BTN_IN", "4": "GND", "MP": "GND"},
+        ref="SW3", lib="Switch:SW_Push", value="BOTAO (TS-1187A)",
+        fp="Button_Switch_SMD:SW_Push_1P1T_XKB_TS-1187A", lcsc="C318884", at=g(146, 76),
+        nets={"1": "BTN_TAMPA", "2": "GND"},
     ),
     # ---------------- Alimentação do sensor: seleção 3,3/5 V e chave ----------------
     # Para testar o sensor em 5 V: tirar R12 e ligar 5 V externos no pad SENS_SRC.
@@ -685,7 +674,7 @@ class Builder:
             [Sym("title_block"),
              [Sym("title"), "Monitor de Nível de Água - V0"],
              [Sym("date"), "2026-12-27"],
-             [Sym("rev"), "1.4"],
+             [Sym("rev"), "1.5"],
              [Sym("company"), "Monitor-Nivel-V0"],
              [Sym("comment"), 1, "ESP32-C3-WROOM-02 + A02YYUW (UART) + fonte 5 a 12 V no borne"],
              [Sym("comment"), 2, "Componentes somente no Top (JLCPCB Economic PCBA)"],

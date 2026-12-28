@@ -1,4 +1,4 @@
-# Hardware — Monitor de Nível de Água V0 (placa Rev 1.4)
+# Hardware — Monitor de Nível de Água V0 (placa Rev 1.5)
 
 ```text
 hardware/
@@ -62,7 +62,7 @@ python3 hardware/kicad/tools/check_netlist.py /tmp/net.net
 > momento em que você começar a mexer no KiCad, abandone o script (ou faça as
 > mudanças nos dois lugares).
 
-O verificador confere as 37 redes e as regras do projeto: nenhum capacitor nas
+O verificador confere as 34 redes e as regras do projeto: nenhum capacitor nas
 linhas UART, CC1/CC2 com resistores independentes de 5,1 k, pull-ups em
 `EN`/`GPIO8`/`GPIO9`/`GPIO3`/`GPIO2`, 10 µF junto do U1, `+3V3` fora dos cabos,
 USB-C e fonte passando por D2/D3 e sensor alimentado pelo R12.
@@ -73,7 +73,7 @@ O `kicad-cli` 7 não tem ERC. Com o KiCad 8 ou mais novo:
 kicad-cli sch erc --severity-all -o /tmp/erc.rpt hardware/kicad/monitor_nivel_v0.kicad_sch
 ```
 
-Na Rev 1.4 o ERC do KiCad 9.0.8 deu 0 erros. Os 78 avisos são todos
+Na Rev 1.5 o ERC do KiCad 9.0.8 deu 0 erros. Os 73 avisos são todos
 `lib_symbol_mismatch`: os símbolos vêm da biblioteca do KiCad 7.
 
 ## Mapa de redes (resumo)
@@ -87,7 +87,7 @@ Na Rev 1.4 o ERC do KiCad 9.0.8 deu 0 erros. Os 78 avisos são todos
 | `VIN_OR` | D2 e D3 → D4 (TVS), C5, C12, C1, U3.VIN, TP1 |
 | `BUCK_SW` / `BUCK_BST` | U3 → L1, C13 |
 | `BUCK_FB` / `BUCK_SS` | R19 47 k e R20 15 k (definem 3,3 V) / C14 (partida suave) |
-| `+3V3` | L1, C6, C7, C15, R19, U1.3V3, C3, C10, pull-ups, R12, U5.VBUS, TP2 |
+| `+3V3` | L1, C6, C7, C15, R19, U1.3V3, C3, C10, pull-ups, R12, TP2 |
 | `SENS_SRC` | R12 (de `+3V3`) → Q1, R14, C11 |
 | `SENS_SW` | Q1 → FB1 |
 | `VSENS` | FB1 → C8, C2, C4, U4.VBUS, J2.1 |
@@ -100,12 +100,25 @@ Na Rev 1.4 o ERC do KiCad 9.0.8 deu 0 erros. Os 78 avisos são todos
 | `U0TXD` / `U0RXD` | GPIO21 / GPIO20 → TP5 / TP6 (console de reserva) |
 | `BOOT` (GPIO9) | R5 10 k, SW2 |
 | `GPIO8_STRAP` / `GPIO2_STRAP` | R4 / R11 10 k pull-up |
-| `BTN_TAMPA` (GPIO3) | R6 10 k pull-up, R18 1 k → `BTN_IN` (J3.3, U5) |
-| `LED_STATUS` (GPIO6) | R9 100 Ω → `LED_OUT` (J3.2, U5) |
-| `LED_DBG` (GPIO7) | R10 1 k → D1 → GND |
+| `BTN_TAMPA` (GPIO3) | R6 10 k pull-up, SW3 para o GND |
+| `LED_STATUS` (GPIO6) | R9 100 Ω → D1 → GND |
 
-Sem conexão (NC): IO0, IO1, J3.1 e SBU1/SBU2. Os pads
-de fixação (MP) de J2/J3 vão ao GND.
+Sem conexão (NC): IO0, IO1, GPIO7 e SBU1/SBU2. Os pads
+de fixação (MP) do J2 vão ao GND.
+
+## O que mudou na Rev 1.5
+
+A placa continua com 38 × 46,5 mm e os mesmos furos. O botão e o LED passaram para
+ela, para a caixa ficar menor e sem cabo na tampa.
+
+| Mudança | Consequência |
+|---|---|
+| SW3 no lugar do J3, ligado ao GPIO3 | A tampa aperta direto no botão da placa. É a mesma peça do RST e do BOOT |
+| D1 passa do GPIO7 para o GPIO6, com o R9 | O LED da placa vira o LED de status, visto por um tubo de luz. O firmware não muda |
+| J2 com entrada lateral (`S4B-PH-SM4-TB`) | O cabo do sensor sai pela esquerda. Na placa, o pino 1 agora fica em cima |
+| J3, U5, R10 e R18 saem | Sem cabo até a tampa, não precisam existir. O GPIO7 fica livre |
+
+As posições foram conferidas com os modelos da caixa de impressão v8, sem colisão.
 
 ## O que mudou na Rev 1.4
 
@@ -186,7 +199,7 @@ de fechar a caixa.
 | R12/R13, 0 Ω | Escolhem o sensor em 3,3 V (R12) ou 5 V (R13, retirado na Rev 1.4) |
 | Q1, Q2, R14, R15, R16, C11 | O GPIO10 desliga e religa o sensor se ele travar |
 | R17 (não montado) | Divisor, caso o TX do sensor seja de 5 V |
-| J3.1 aberto, R18, U5 | O `+3V3` não vai mais para o cabo; botão e LED com resistor em série e ESD |
+| J3.1 aberto, R18, U5 | O `+3V3` não vai mais para o cabo da tampa (retirados na Rev 1.5) |
 | R9: 1 k → 100 Ω | Serve para LED comum e para LED de painel com resistor interno |
 | TP1 a TP6 | 5 V, 3,3 V, GND, EN, TX0 e RX0 |
 
@@ -211,8 +224,8 @@ baixar o GPIO5, o sensor continua recebendo energia pelo pino RX.
 
 ## Decisões tomadas neste esquemático (revisar)
 
-1. **D1 no GPIO7** (ativo alto, via R10 1 k): fica controlável por firmware e não
-   consome corrente o tempo todo. Se preferir LED de power, ligue R10 em `+3V3`.
+1. **D1 no GPIO6** (ativo alto, via R9 100 Ω): é o LED de status do firmware. A
+   corrente estimada é de até 15 mA, para a luz aparecer na tampa.
 2. **R11 10 k de pull-up no GPIO2** (não estava na BOM). O GPIO2 é strapping e a
    Espressif recomenda nível alto no boot. Usa o mesmo código Basic do R3–R6
    (`C25804`), então não gera taxa extra.
@@ -225,8 +238,8 @@ baixar o GPIO5, o sensor continua recebendo energia pelo pino RX.
    os terminais crimpados dentro do housing JST-PH (sem solda e sem mudar a
    PCB) ou trocar os números de pino de `J2` no script antes do layout.
 5. **Shield do USB-C direto no GND.**
-6. **J2/J3** usam o símbolo `Conn_01x04_MountingPin` para casar com os pads
-   MP do footprint `B4B-PH-SM4-TB`. Os MP ficam no **GND**: os dois pads têm o
+6. **J2** usa o símbolo `Conn_01x04_MountingPin` para casar com os pads
+   MP do footprint `S4B-PH-SM4-TB`. Os MP ficam no **GND**: os dois pads têm o
    mesmo número, então como NC o KiCad pedia uma trilha entre eles; no GND eles
    ancoram no plano e ajudam na fixação mecânica e no ESD.
 7. **U1 usa o footprint local `MonitorNivel:ESP32-C3-WROOM-02`**: é o do KiCad
@@ -271,7 +284,8 @@ do D- atrás do USB-C.
   metálica do J1 (área `J1_SEM_TRILHAS`, Top) não passam trilhas nem vias.
 - **U2** e **F1** logo acima do J1; **F2** acima do J4; **D2** e **D3** acima do conversor.
 - **J2 (sensor)** na borda esquerda, com **U4**, **R7/R8** e os capacitores do
-  filtro Pi ao lado. **J3 (tampa)** na borda direita, com o **U5** logo acima.
+  filtro Pi ao lado; o plugue entra pela borda. **SW3 (botão)** à direita e **D1 (LED de
+  status)** no centro, nas posições que a caixa espera.
 - **Conversor (U3)** no canto inferior esquerdo, o mais longe possível da antena.
   **C1** e **C12** colados à entrada; **C13** e **L1** colados ao `BUCK_SW`, que
   fica pequeno. **R19/R20** ficam do lado oposto ao L1.
@@ -285,10 +299,11 @@ do D- atrás do USB-C.
   travadas): J1 → U2 em flow-through (pinos 1↔6 e 3↔4) → U1 pelos pinos 13/14,
   subindo pela direita do módulo com D+ por fora. No USB-C, A7 (D-) desce por
   uma via atrás dos pads e volta ao Top entre as trilhas.
-- **Conversor pré-roteado** (`preroute_power`): só as ligações curtas em volta do U3.
+- **Alimentação pré-roteada** (`preroute_power`): as ligações curtas em volta do U3 e o
+  `+3V3` dos pull-ups da direita.
 - **Restante pelo Freerouting 1.9**, com o GND do Bottom passado como plano.
-  O Bottom continua quase inteiro de GND: 166 mm de trilha, em trechos curtos.
-- **Costura de GND**: 31 vias (`add_gnd_stitching`), postas depois do roteamento, em
+  O Bottom continua quase inteiro de GND: 151 mm de trilha, em trechos curtos.
+- **Costura de GND**: 62 vias (`add_gnd_stitching`), postas depois do roteamento, em
   grade de 2 mm e, onde sobra uma ilha de GND no Top, em grade fina.
 - **GND** em zona nas duas camadas, com alívio térmico (a blindagem do J1 liga
   direto). Ilhas sem conexão são removidas.
@@ -340,18 +355,17 @@ existe em outros Pythons. Fora da GUI, o script define `KICAD7_FOOTPRINT_DIR`
       em volta da placa ([medidas](docs/medidas_para_caixa.md)).
 - [ ] **Revisão manual das rotas automáticas**: o Freerouting deixou alguns
       desvios que podem ser limpos à mão (por exemplo, o `BOOT` e o `+3V3` em volta do U1).
-- [ ] **Prensa-cabos**: um cabo com conector não passa no PG7 (3 a 6,5 mm). No
-      sensor, dá para soltar os terminais do housing JST-PH, passar os fios e
-      encaixar de novo. O cabo da fonte passa em um PG7 comum, sem o plugue.
+- [ ] **Pinos do J4**: descem cerca de 3,5 mm sobre a placa do sensor. Aparar e isolar
+      depois da montagem.
 - [ ] **Fonte**: confirmar que é de 5 a 12 V DC (12,8 V também serve), 1 A ou mais, e a tensão certa para o cabo.
 - [ ] **Borne J4**: o footprint é o do Phoenix PT 1,5/2-3,5-H (passo de 3,5 mm,
       furo de 1,2 mm). Conferir com o desenho do `C474892` e no *3D Placement
       Preview* o tamanho do pino e o lado da entrada dos fios, que é a borda da placa.
 - [ ] **Antena**: há placa sob a antena, e a Espressif prefere a antena para
-      fora. Aceito no protótipo; medir o sinal Wi-Fi dentro da caixa.
+      fora, com 15 mm livres. Na caixa v8 o plástico fica a menos de 1 mm. Aceito no protótipo; medir o sinal Wi-Fi dentro da caixa.
 - [x] **Gerbers e furação**: `production/gerbers_jlcpcb.zip`. Gerar de novo se a PCB mudar.
 - [ ] **Rotação no CPL**: `cpl_jlcpcb.csv` usa os ângulos do KiCad. Conferir o
-      pino 1 de J1 a J4, U1 a U5, Q1, Q2 e D1 a D4 no *3D Placement Preview*.
+      pino 1 de J1, J2 e J4, U1 a U4, Q1, Q2 e D1 a D4 no *3D Placement Preview*.
 
 ## Opções do pedido na JLCPCB
 
@@ -362,7 +376,7 @@ mínimo de 0,3 mm. Montagem *Economic* só no Top, com `bom_jlcpcb.csv` e
 
 ## Pontos para conferir antes do pedido
 
-- **Códigos LCSC**: conferidos em 2026-12-26 na LCSC/JLCPCB os de F1, J2/J3,
+- **Códigos LCSC**: conferidos em 2026-12-26 na LCSC/JLCPCB os de F1,
   FB1, C9/C11, D1, Q1 e Q2. `C56390104` (F1) existe: JDTfuse 1206L075/16J, 750 mA/16 V.
   Estoque e classe *Basic*/*Extended* mudam: confira no dia do pedido.
 - **`+3V3` na bancada**: medir a ondulação do conversor parado e durante a transmissão Wi-Fi, com
@@ -370,5 +384,6 @@ mínimo de 0,3 mm. Montagem *Economic* só no Top, com `bom_jlcpcb.csv` e
 - **Códigos novos nas Rev 1.2 e 1.3**: `C474892` (J4), `C3200405` (U3), `C167874` (L1),
   `C113958` (D4), `C8598` (D2/D3), `C25819` (R19) e `C22809` (R20). J4, U3, L1 e D4
   são *Extended*; confira a classe de D2/D3, R19 e R20.
+- **Código novo na Rev 1.5**: `C265102` (J2), *Extended* no lugar do `C160354`.
 - **Teste da entrada na bancada**, antes de ligar o sensor: fonte de 5 V, 12 V
   e fios invertidos, com limite de corrente. Invertido, TP1 deve ficar em 0 V.
