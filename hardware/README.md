@@ -156,8 +156,10 @@ Distância entre a fonte e a placa (o cálculo já conta a ida e a volta):
 
 ### Ligar a fonte
 
-1. Conferir na etiqueta: **5 a 12 V DC**, 1 A ou mais. Não usar fonte AC nem de
-   mais de 12 V: o F2 é de 16 V e o D4 começa a conduzir perto de 17 V.
+1. Conferir na etiqueta: **5 a 12 V DC**, 1 A ou mais. Não usar fonte AC.
+   As fontes de "12 V" vendidas como 12,8 V também servem, como a Intelbras EF 1201L
+   (no máximo 13,44 V pelo manual). O limite é **14 V medidos no plugue**: o D4 é
+   para até 15 V e o F2, para até 16 V.
 2. Cortar o plugue, passar o cabo pelo prensa-cabo e desencapar cerca de 6 mm.
 3. Com o multímetro, achar o positivo. No plugue P4 costuma ser o pino central,
    mas isso varia.
@@ -341,7 +343,7 @@ existe em outros Pythons. Fora da GUI, o script define `KICAD7_FOOTPRINT_DIR`
 - [ ] **Prensa-cabos**: um cabo com conector não passa no PG7 (3 a 6,5 mm). No
       sensor, dá para soltar os terminais do housing JST-PH, passar os fios e
       encaixar de novo. O cabo da fonte passa em um PG7 comum, sem o plugue.
-- [ ] **Fonte**: confirmar que é de 5 a 12 V DC, 1 A ou mais, e a tensão certa para o cabo.
+- [ ] **Fonte**: confirmar que é de 5 a 12 V DC (12,8 V também serve), 1 A ou mais, e a tensão certa para o cabo.
 - [ ] **Borne J4**: o footprint é o do Phoenix PT 1,5/2-3,5-H (passo de 3,5 mm,
       furo de 1,2 mm). Conferir com o desenho do `C474892` e no *3D Placement
       Preview* o tamanho do pino e o lado da entrada dos fios, que é a borda da placa.
