@@ -1,9 +1,11 @@
 # Monitor de Nível de Caixa d'Água — V0
 
-Monorepo do ecossistema de software: firmware (ESP32-C3), backend e app.
+Monorepo do aparelho **Trest**: firmware (ESP32-C3), backend, app, placa e caixa impressa em 3D.
+
+**Estado atual, decisões e pendências: [`docs/estado_do_projeto.md`](docs/estado_do_projeto.md).**
 
 ```text
-/docs               arquitetura, protocolo BLE, tópicos MQTT
+/docs               estado do projeto, arquitetura, protocolo BLE, tópicos MQTT
 /contracts          fonte única da verdade: JSON Schemas, OpenAPI, exemplos
 /firmware           ESP-IDF v5.5 (ESP32-C3-WROOM-02-N4)
   /components
@@ -21,7 +23,9 @@ Monorepo do ecossistema de software: firmware (ESP32-C3), backend e app.
   /backend          API, ingestão MQTT, alertas, push e OTA (Node/TypeScript)
     /deploy         Docker Compose da VPS (TimescaleDB, Mosquitto, API, Caddy)
   /mobile           app React Native/Expo: onboarding BLE, gráficos, alertas, push
-/hardware           esquemático KiCad, especificação e BOM (ver hardware/README.md)
+/hardware           placa: KiCad, Gerbers, BOM e especificação (ver hardware/README.md)
+/mechanical         caixa e haste: STL, STEP, scripts e montagem (ver mechanical/README.md)
+/marca              logo da Trest
 ```
 
 ## Andamento
@@ -33,6 +37,8 @@ Monorepo do ecossistema de software: firmware (ESP32-C3), backend e app.
 | 3 | Botão/LED, BLE + NVS, Wi-Fi/MQTT, WDT, OTA (assinado), recuperação BLE, coredump | ✅ compila; falta testar em placa |
 | 4 | Backend, motor de alertas, push, OTA e deploy | ✅ testado (unidade, Postgres e Mosquitto reais); deploy na VPS pendente |
 | 5 | App React Native | ✅ testes, typecheck e bundle; falta testar em celular e com a placa |
+| — | Placa Rev 1.5 | ✅ arquivos de fabricação prontos; falta fabricar e testar |
+| — | Caixa e haste v9 | ✅ arquivos de impressão prontos; falta imprimir, testar e escolher o sensor |
 
 Decisões e questões abertas: [`docs/architecture.md`](docs/architecture.md).
 

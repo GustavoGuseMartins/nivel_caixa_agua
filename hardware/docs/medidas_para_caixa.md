@@ -50,7 +50,9 @@ aproximadas: deixe pelo menos 1 mm de folga.
 - **Botão BOOT (SW2):** fica 14 mm acima do SW3 e tem a mesma altura. O pino da tampa só
   pode encostar no SW3.
 
-## Caixa de impressão v8
+## Caixa de impressão v9
+
+Arquivos, impressão e montagem em [`mechanical/`](../../mechanical/README.md).
 
 A caixa atual fica pendurada na borda da caixa d'água, com a placa por cima do sensor.
 O corpo mede cerca de 66 × 66 × 27 mm por fora, contando as orelhas dos parafusos.
