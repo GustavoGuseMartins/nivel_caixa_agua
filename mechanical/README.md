@@ -42,19 +42,24 @@ O jack encosta na haste em 0,28 mm³.
 | `fontes/haste.py` | haste e canal dos fios. `LB` é a largura da borda (variável `BORDA`) |
 | `fontes/gerar_pecas.py` | todas as peças, os gabaritos e as conferências |
 | `fontes/resistencia.py` | cálculo de resistência da haste por elementos finitos |
+| `fontes/fatiar.sh` | tempo e peso de cada peça no PrusaSlicer 2.7.2 |
+
+Versões usadas: Python 3.13, cadquery 2.8.0, shapely 2.2.0, gmsh 5.0.0, scikit-fem 13.0.0,
+scipy 1.18.1 e numpy 2.5.5.
 
 O texto "12 V" usa a fonte Inter Bold (variável `FONTE`); sem ela, sai com a fonte padrão.
 
 O cálculo de resistência pede também `pip install gmsh scikit-fem` e a biblioteca de sistema
 `libGLU`. Os argumentos são o modo, a massa da caixa em kg, o tamanho da malha em mm e as cargas na ponta
-em N. Este exemplo usa malha grossa e massa de 0,1 kg, só para ver se roda:
+em N. Exemplo, com caixa de 0,1 kg:
 
 ```bash
-BORDA=32 python3 mechanical/fontes/resistencia.py novo 0.1 4 0,49,98
+BORDA=32 python3 mechanical/fontes/resistencia.py novo 0.1 2.3 0,50,100
 ```
 
-Resultado da v9 com malha fina, em bordas de 20, 32 e 44 mm: até 14 MPa com 5 kg na ponta e até
-27 MPa com 10 kg, para 43,8 MPa de resistência do ASA. Supõe a emenda das metades perfeita.
+Resultado da v9 em bordas de 20, 32 e 44 mm: cerca de 14 MPa com 5 kg na ponta
+e até 27 MPa com 10 kg, para 43,8 MPa de resistência do ASA. Mudar a malha de 2,0 para
+2,5 mm varia o valor de 5 kg entre 12,5 e 14,6 MPa. Supõe a emenda das metades perfeita.
 
 Comece pelos três gabaritos. Eles gastam cerca de 2 horas de impressão e mostram se a haste, o sensor e o conector vão encaixar antes das peças grandes.
 
