@@ -110,4 +110,4 @@ As decisões técnicas completas estão em [`architecture.md`](architecture.md).
 | 27/12/2026 | CI, prova de posse, placa Rev 1.1, pareamento e regras contra falsa "caixa vazia" | 4 a 8 |
 | 28/12/2026 | Placa Rev 1.5 | 9 |
 | 28/12/2026 | Caixa e haste v9, logo e este documento | 10 |
-| 28/12/2026 | Caixa e haste v10, para o sensor com carcaça | PRNUM |
+| 28/12/2026 | Caixa e haste v10, para o sensor com carcaça | 11 |
