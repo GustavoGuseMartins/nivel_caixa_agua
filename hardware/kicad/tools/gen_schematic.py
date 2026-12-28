@@ -288,7 +288,7 @@ def g(x, y):
 NC = None  # pino sem conexão (recebe flag "no connect")
 
 # Redes que usam símbolos de alimentação (o resto usa net labels).
-POWER_NETS = {"GND": "power:GND", "+3V3": "power:+3V3", "+5V": "power:+5V", "VBUS": "power:VBUS"}
+POWER_NETS = {"GND": "power:GND", "+3V3": "power:+3V3", "VBUS": "power:VBUS"}
 
 FP_R = "Resistor_SMD:R_0603_1608Metric"
 FP_C0603 = "Capacitor_SMD:C_0603_1608Metric"
@@ -306,7 +306,7 @@ def C(ref, val, lcsc, at, top, bot, fp=FP_C0603):
 
 def TP(ref, name, at, net):
     """Ponto de teste: só um pad de cobre, fora da BOM e do CPL."""
-    return dict(ref=ref, lib="Connector:TestPoint", value=name, fp="TestPoint:TestPoint_Pad_D1.5mm", at=at,
+    return dict(ref=ref, lib="Connector:TestPoint", value=name, fp="TestPoint:TestPoint_Pad_D1.0mm", at=at,
                 nets={"1": net}, in_bom=False)
 
 
@@ -328,29 +328,32 @@ COMPONENTS = [
     dict(
         ref="U2", lib="Power_Protection:USBLC6-2SC6", value="USBLC6-2SC6",
         fp="Package_TO_SOT_SMD:SOT-23-6", lcsc="C7519", at=g(40, 33),
-        nets={"1": "USB_DP", "6": "USB_DP", "3": "USB_DN", "4": "USB_DN", "5": "+5V", "2": "GND"},
+        nets={"1": "USB_DP", "6": "USB_DP", "3": "USB_DN", "4": "USB_DN", "5": "USB_5V", "2": "GND"},
     ),
     # ---------------- Proteção e regulação 3,3 V ----------------
     dict(
         ref="F1", lib="Device:Polyfuse_Small", value="PTC 750mA/16V",
         fp="Fuse:Fuse_1206_3216Metric", lcsc="C56390104", at=g(54, 20),
         props={"Reference": (1.905, -0.635, "left"), "Value": (1.905, 1.27, "left")},
-        nets={"1": "VBUS", "2": "+5V"},
+        nets={"1": "VBUS", "2": "USB_5V"},
     ),
-    C("C5", "10uF 25V X5R", "C15850", g(60, 22), "+5V", "GND", FP_C0805),
     dict(
-        # LDO estável com cerâmico (ESR zero) e queda máx. de 0,7 V a 1 A. Mesma
-        # pinagem do AMS1117 (1 GND, 2/tab OUT, 3 IN), daí o símbolo reaproveitado.
-        # Entrada: 5,5 V no máximo recomendado, 6 V absoluto.
-        ref="U3", lib="Regulator_Linear:AMS1117-3.3", value="TLV1117LV33DCYR",
-        fp="Package_TO_SOT_SMD:SOT-223-3_TabPin2", lcsc="C15578", at=g(70, 21),
-        datasheet="https://www.ti.com/lit/ds/symlink/tlv1117lv.pdf",
-        props={"Reference": (0, -8.89, None), "Value": (0, -6.35, None)},
-        nets={"3": "+5V", "2": "+3V3", "1": "GND"},
+        # Conversor step-down: 3,8 a 30 V na entrada (32 V absoluto), 500 kHz com RT
+        # solto. EN solto = sempre ligado (pull-up interno).
+        ref="U3", lib="Regulator_Switching:TPS62933", value="TPS62933DRLR",
+        fp="Package_TO_SOT_SMD:SOT-583-8", lcsc="C3200405", at=g(66, 22),
+        nets={"3": "VIN_OR", "2": NC, "1": NC, "4": "GND", "5": "BUCK_SW", "6": "BUCK_BST", "7": "BUCK_SS", "8": "BUCK_FB"},
     ),
-    C("C1", "100nF 50V X7R", "C14663", g(80, 22), "+3V3", "GND"),
-    C("C6", "10uF 25V X5R", "C15850", g(87, 22), "+3V3", "GND", FP_C0805),
-    C("C7", "10uF 25V X5R", "C15850", g(94, 22), "+3V3", "GND", FP_C0805),
+    C("C13", "100nF 50V X7R", "C14663", g(75, 20), "BUCK_BST", "BUCK_SW"),
+    dict(ref="L1", lib="Device:L_Small", value="4.7uH 3.2A", fp="Inductor_SMD:L_Changjiang_FNR4030S",
+         lcsc="C167874", at=g(81, 22), nets={"1": "BUCK_SW", "2": "+3V3"}),
+    C("C6", "10uF 25V X5R", "C15850", g(86, 22), "+3V3", "GND", FP_C0805),
+    C("C7", "10uF 25V X5R", "C15850", g(93, 22), "+3V3", "GND", FP_C0805),
+    C("C15", "10uF 25V X5R", "C15850", g(100, 22), "+3V3", "GND", FP_C0805),
+    # 0,8 V x (1 + 47/15) = 3,31 V
+    R("R19", "47k 1%", "C25819", g(75, 33), "+3V3", "BUCK_FB"),
+    R("R20", "15k 1%", "C22809", g(81, 33), "BUCK_FB", "GND"),
+    C("C14", "100nF 50V X7R", "C14663", g(87, 33), "BUCK_SS", "GND"),  # partida em ~15 ms
     # ---------------- Filtro Pi + sensor A02YYUW ----------------
     dict(
         ref="FB1", lib="Device:FerriteBead_Small", value="600R@100MHz",
@@ -373,7 +376,7 @@ COMPONENTS = [
     dict(
         ref="J2", lib="Connector_Generic_MountingPin:Conn_01x04_MountingPin",
         value="JST-PH 4P SENSOR",
-        fp="Connector_JST:JST_PH_B4B-PH-SM4-TB_1x04-1MP_P2.00mm_Vertical", lcsc="C160354", at=g(148, 37),
+        fp="Connector_JST:JST_PH_S4B-PH-SM4-TB_1x04-1MP_P2.00mm_Horizontal", lcsc="C265102", at=g(148, 37),
         # Ordem padrão do chicote DFRobot A02YYUW: vermelho VCC, preto GND,
         # amarelo RX (entrada do sensor), branco TX (saída do sensor).
         # CONFIRMAR NO LOTE COMPRADO antes de fechar o layout.
@@ -386,7 +389,7 @@ COMPONENTS = [
         nets={
             "1": "+3V3", "2": "EN",
             "18": NC, "17": NC, "16": "GPIO2_STRAP", "15": "BTN_TAMPA",
-            "3": "UART1_RX", "4": "UART1_TX", "5": "LED_STATUS", "6": "LED_DBG",
+            "3": "UART1_RX", "4": "UART1_TX", "5": "LED_STATUS", "6": NC,
             "7": "GPIO8_STRAP", "8": "BOOT", "10": "SENS_EN",
             "13": "USB_DN", "14": "USB_DP",
             "11": "U0RXD", "12": "U0TXD",
@@ -412,35 +415,23 @@ COMPONENTS = [
         fp="Button_Switch_SMD:SW_Push_1P1T_XKB_TS-1187A", lcsc="C318884", at=g(110, 74),
         nets={"1": "BOOT", "2": "GND"},
     ),
-    # LED interno D1 (GPIO7, ativo em nível alto)
-    R("R10", "1k 1%", "C21190", g(104, 86), "LED_DBG", "LED_DBG_A"),
+    # ---------------- Interface da tampa: LED e botão na própria placa ----------------
+    # LED de status (GPIO6, ativo em nível alto), visto pela tampa por um tubo de luz
+    R("R9", "100R 1%", "C22775", g(104, 86), "LED_STATUS", "LED_A"),
     dict(
         ref="D1", lib="Device:LED_Small", value="LED 0603",
         fp="LED_SMD:LED_0603_1608Metric", lcsc="C2286", at=g(112, 92),
-        nets={"2": "LED_DBG_A", "1": "GND"},
+        nets={"2": "LED_A", "1": "GND"},
     ),
-    # ---------------- Interface da tampa ----------------
     R("R6", "10k 1%", "C25804", g(136, 62), "+3V3", "BTN_TAMPA"),
-    # 100R serve para LED comum (~13 mA) e para LED de painel com resistor interno;
-    # em curto no cabo o GPIO6 fornece no máximo ~33 mA.
-    R("R9", "100R 1%", "C22775", g(142, 62), "LED_STATUS", "LED_OUT"),
-    R("R18", "1k 1%", "C21190", g(134, 86), "BTN_TAMPA", "BTN_IN"),
     dict(
-        ref="U5", lib="Power_Protection:USBLC6-2SC6", value="USBLC6-2SC6",
-        fp="Package_TO_SOT_SMD:SOT-23-6", lcsc="C7519", at=g(146, 87),
-        nets={"1": "BTN_IN", "6": "BTN_IN", "3": "LED_OUT", "4": "LED_OUT", "5": "+3V3", "2": "GND"},
-    ),
-    dict(
-        ref="J3", lib="Connector_Generic_MountingPin:Conn_01x04_MountingPin",
-        value="JST-PH 4P TAMPA",
-        fp="Connector_JST:JST_PH_B4B-PH-SM4-TB_1x04-1MP_P2.00mm_Vertical", lcsc="C160354", at=g(154, 64),
-        # pino 1 aberto: o 3,3 V principal não sai da placa
-        nets={"1": NC, "2": "LED_OUT", "3": "BTN_IN", "4": "GND", "MP": "GND"},
+        ref="SW3", lib="Switch:SW_Push", value="BOTAO (TS-1187A)",
+        fp="Button_Switch_SMD:SW_Push_1P1T_XKB_TS-1187A", lcsc="C318884", at=g(146, 76),
+        nets={"1": "BTN_TAMPA", "2": "GND"},
     ),
     # ---------------- Alimentação do sensor: seleção 3,3/5 V e chave ----------------
-    # Montar SÓ UM: R12 (3,3 V, padrão) ou R13 (5 V).
+    # Para testar o sensor em 5 V: tirar R12 e ligar 5 V externos no pad SENS_SRC.
     R("R12", "0R", "C21189", g(9, 66), "+3V3", "SENS_SRC"),
-    R("R13", "0R", "C21189", g(15, 66), "+5V", "SENS_SRC", dnp=True),
     # Chave ligada por padrão (R16 mantém Q2 e Q1 conduzindo). GPIO10 em 0 desliga.
     # C11 com R15 faz a partida suave: carrega o C8 sem derrubar o +3V3.
     R("R14", "100k 1%", "C25803", g(21, 66), "SENS_SRC", "SENS_GATE"),
@@ -457,39 +448,67 @@ COMPONENTS = [
         nets={"1": "SENS_EN", "2": "GND", "3": "SENS_GATE_N"},
     ),
     R("R16", "10k 1%", "C25804", g(9, 98), "+3V3", "SENS_EN"),
+    # ---------------- Entrada da fonte (borne) + USB: diodos e TVS ----------------
+    # Uso normal: fonte de 5 a 12 V no J4. O USB-C serve para gravar, com a caixa aberta.
+    dict(
+        ref="J4", lib="Connector:Screw_Terminal_01x02", value="KF350-3.5-2P",
+        fp="TerminalBlock_Phoenix:TerminalBlock_Phoenix_PT-1,5-2-3.5-H_1x02_P3.50mm_Horizontal",
+        lcsc="C474892", at=g(39, 92), nets={"1": "VIN_EXT", "2": "GND"},
+    ),
+    dict(
+        ref="F2", lib="Device:Polyfuse_Small", value="PTC 750mA/16V",
+        fp="Fuse:Fuse_1206_3216Metric", lcsc="C56390104", at=g(44, 92),
+        props={"Reference": (1.905, -0.635, "left"), "Value": (1.905, 1.27, "left")},
+        nets={"1": "VIN_EXT", "2": "VIN_F"},
+    ),
+    # D3 bloqueia fonte invertida; D2 e D3 impedem que uma entrada alimente a outra
+    dict(ref="D3", lib="Device:D_Schottky_Small", value="B5819W", fp="Diode_SMD:D_SOD-123", lcsc="C8598",
+         at=g(55, 90), nets={"1": "VIN_OR", "2": "VIN_F"}),
+    dict(ref="D2", lib="Device:D_Schottky_Small", value="B5819W", fp="Diode_SMD:D_SOD-123", lcsc="C8598",
+         at=g(55, 95), nets={"1": "VIN_OR", "2": "USB_5V"}),
+    C("C12", "10uF 25V X5R", "C15850", g(63, 92), "VIN_OR", "GND", FP_C0805),
+    # Surto em cabo longo: grampeia em ~24 V; U3 suporta 32 V e D2/D3, 40 V
+    dict(ref="D4", lib="Device:D_Zener_Small", value="SMAJ15A", fp="Diode_SMD:D_SMA", lcsc="C113958",
+         at=g(71, 92), nets={"1": "VIN_OR", "2": "GND"}),
+    C("C1", "100nF 50V X7R", "C14663", g(77, 92), "VIN_OR", "GND"),
+    C("C5", "10uF 25V X5R", "C15850", g(83, 92), "VIN_OR", "GND", FP_C0805),
     # ---------------- Pontos de teste ----------------
-    TP("TP1", "5V", g(64, 100), "+5V"),
-    TP("TP2", "3V3", g(70, 100), "+3V3"),
-    TP("TP3", "GND", g(76, 100), "GND"),
-    TP("TP4", "EN", g(82, 100), "EN"),
-    TP("TP5", "U0TXD", g(88, 100), "U0TXD"),
-    TP("TP6", "U0RXD", g(94, 100), "U0RXD"),
+    TP("TP1", "VIN", g(72, 107), "VIN_OR"),
+    TP("TP2", "3V3", g(77, 107), "+3V3"),
+    TP("TP3", "GND", g(82, 107), "GND"),
+    TP("TP4", "EN", g(87, 107), "EN"),
+    TP("TP5", "U0TXD", g(92, 107), "U0TXD"),
+    TP("TP6", "U0RXD", g(97, 107), "U0RXD"),
     # ---------------- Flags de alimentação (ERC) ----------------
     dict(ref="#FLG01", lib="power:PWR_FLAG", value="PWR_FLAG", at=g(24, 44), nets={"1": "GND"}),
     dict(ref="#FLG02", lib="power:PWR_FLAG", value="PWR_FLAG", at=g(50, 26), nets={"1": "VBUS"}),
-    dict(ref="#FLG03", lib="power:PWR_FLAG", value="PWR_FLAG", at=g(64, 26), nets={"1": "+5V"}),
+    dict(ref="#FLG03", lib="power:PWR_FLAG", value="PWR_FLAG", at=g(58, 26), nets={"1": "VIN_OR"}),
     dict(ref="#FLG04", lib="power:PWR_FLAG", value="PWR_FLAG", at=g(137, 26), nets={"1": "VSENS"}),
+    dict(ref="#FLG05", lib="power:PWR_FLAG", value="PWR_FLAG", at=g(50, 60), nets={"1": "+3V3"}),
 ]
 
 TEXTS = [
     # (texto, x, y, tamanho)
-    ("1. ENTRADA USB-C (5 V + USB nativa)", g(6, 9), 2.54),
-    ("2. PROTEÇÃO E REGULAÇÃO 3,3 V", g(50, 9), 2.54),
+    ("1. USB-C (gravação e testes)", g(6, 9), 2.54),
+    ("2. CONVERSOR 3,3 V", g(50, 9), 2.54),
     ("3. FILTRO PI + SENSOR A02YYUW (UART1 9600 bps)", g(104, 9), 2.54),
     ("4. NÚCLEO MCU ESP32-C3-WROOM-02", g(34, 52), 2.54),
     ("5. BOOT / STRAPPING / LED", g(100, 52), 2.54),
     ("6. INTERFACE DA TAMPA", g(132, 52), 2.54),
     ("7. ALIMENTAÇÃO DO SENSOR", g(6, 57), 2.54),
-    ("8. PONTOS DE TESTE", g(62, 94), 2.54),
-    ("Montar SÓ UM: R12 = 3,3 V (padrão) ou R13 = 5 V.\n"
+    ("8. PONTOS DE TESTE", g(70, 102.5), 2.54),
+    ("9. ENTRADA DA FONTE (5 a 12 V)", g(34, 83), 2.54),
+    ("Fonte de 5 a 12 V DC (2 fios) no J4. USB-C só para gravar; os dois podem ficar ligados juntos.\n"
+     "Fonte invertida: D3 bloqueia. Surto no cabo: D4.", g(34, 100), 1.27),
+    ("Sensor em 5 V (só teste): tirar R12 e ligar 5 V externos no SENS_SRC.\n"
      "Antes de usar 5 V, medir o TX do sensor: o ESP32-C3 não aceita 5 V.\n"
      "Se o TX for 5 V, montar R17 (10k) e trocar R7 por 5.1k.\n"
      "GPIO10: alto ou solto = sensor ligado; baixo = desligado.\n"
      "Ao desligar, pôr também GPIO5 em 0 (senão alimenta pelo RX).", g(6, 110), 1.27),
     ("Layout: U2 colado ao J1; D+/D- curtos, paralelos e com comprimento pareado.\n"
      "R1/R2: um resistor 5,1k independente por pino CC (nunca compartilhar).", g(6, 50), 1.27),
-    ("Cobre de VO (tab) do U3 com área de dissipação + vias térmicas.\n"
-     "U3 aceita no máximo 5,5 V na entrada: só fonte USB de 5 V.\n"
+    ("U3: C1, C12, C13 e L1 colados; nó BUCK_SW pequeno.\n"
+     "RT solto = 500 kHz. EN solto = sempre ligado.\n"
      "Somente MLCC (sem eletrolítico).", g(50, 36), 1.27),
     ("SEM CAPACITOR nas linhas UART: apenas R série 100R + USBLC6 (~3,5 pF).\n"
      "U4 e R7/R8 próximos de J2. VCC do sensor somente pela saída do filtro Pi.\n"
@@ -497,7 +516,7 @@ TEXTS = [
      "  -> CONFIRMAR com multímetro no lote comprado antes do layout.", g(104, 49), 1.27),
     ("Antena na borda da PCB: keep-out de cobre em TODAS as camadas\n"
      "(zona já incluída no footprint MonitorNivel:ESP32-C3-WROOM-02).\n"
-     "C3 e C10 colados ao pino 3V3 do U1. GPIO3 = pino RTC (wake-up de deep sleep).", g(34, 104), 1.27),
+     "C3 e C10 colados ao pino 3V3 do U1. GPIO3 = pino RTC (wake-up de deep sleep).", g(34, 109), 1.27),
     ("GPIO8 e GPIO2: strapping, pull-up obrigatório; não ligar cargas ao GND.\n"
      "D1 controlado por firmware no GPIO7 (ativo alto).", g(100, 100), 1.27),
     ("R9 = 100R: serve para LED comum e para LED de painel com resistor interno.\n"
@@ -654,11 +673,11 @@ class Builder:
             [Sym("uuid"), ROOT_UUID], [Sym("paper"), "A3"],
             [Sym("title_block"),
              [Sym("title"), "Monitor de Nível de Água - V0"],
-             [Sym("date"), "2026-12-26"],
-             [Sym("rev"), "1.1"],
+             [Sym("date"), "2026-12-27"],
+             [Sym("rev"), "1.5"],
              [Sym("company"), "Monitor-Nivel-V0"],
-             [Sym("comment"), 1, "ESP32-C3-WROOM-02 + A02YYUW (UART) + USB-C 5 V"],
-             [Sym("comment"), 2, "SMD somente no Top Layer (JLCPCB Economic PCBA)"],
+             [Sym("comment"), 1, "ESP32-C3-WROOM-02 + A02YYUW (UART) + fonte 5 a 12 V no borne"],
+             [Sym("comment"), 2, "Componentes somente no Top (JLCPCB Economic PCBA)"],
              [Sym("comment"), 3, "Gerado por hardware/kicad/tools/gen_schematic.py"]],
             [Sym("lib_symbols")] + list(self.lib_syms.values()),
         ]

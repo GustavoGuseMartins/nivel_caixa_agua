@@ -71,11 +71,16 @@ def main(path):
     if values.get("R1", "").split()[0] != "5.1k" or values.get("R2", "").split()[0] != "5.1k":
         errors.append("REGRA: R1/R2 devem ser 5.1k")
 
-    # seleção de alimentação do sensor: 3,3 V por padrão, 5 V nunca montado junto
-    if "R12" in dnp or "R13" not in dnp:
-        errors.append("REGRA: montar R12 (3,3 V) e deixar R13 (5 V) sem montar")
-    if comps_on("+3V3") & {"J2", "J3"}:
+    # sensor em 3,3 V pelo R12
+    if "R12" in dnp or "R12" not in comps_on("SENS_SRC"):
+        errors.append("REGRA: montar R12 (sensor em 3,3 V)")
+    if comps_on("+3V3") & {"J2"}:
         errors.append("REGRA: +3V3 não pode ir direto a um conector de cabo")
+    # as duas entradas se juntam só depois dos diodos, no VIN_OR, que nunca vai ao sensor
+    if comps_on("VIN_OR") & {"J1", "J4", "F1", "F2", "R12", "Q1"} or not {"D2", "D3", "D4", "U3"} <= comps_on("VIN_OR"):
+        errors.append("REGRA: USB e fonte devem passar por D2/D3 antes do U3, com o D4 no VIN_OR")
+    if (values.get("R19"), values.get("R20")) != ("47k 1%", "15k 1%"):
+        errors.append("REGRA: R19/R20 (47k/15k) definem os 3,3 V do U3")
     if "C10" not in comps_on("+3V3"):
         errors.append("REGRA: falta o 10 uF (C10) junto do U1")
 

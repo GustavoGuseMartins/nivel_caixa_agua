@@ -53,75 +53,84 @@ LOCAL_FP_DIR = os.path.join(OUT_DIR, LOCAL_FP_LIB + ".pretty")
 # Coordenadas da placa em mm, origem no canto superior esquerdo, Y para baixo.
 # A placa é deslocada para (OX, OY) na folha do KiCad.
 OX, OY = 100.0, 100.0
-BOARD_W, BOARD_H = 66.0, 50.0
-CORNER_R = 2.0
-# Furos M3 (3,2 mm) a 3,5 mm das bordas. Ajustar à caixa hermética escolhida.
-HOLES = [(3.5, 3.5), (BOARD_W - 3.5, 3.5), (3.5, BOARD_H - 3.5), (BOARD_W - 3.5, BOARD_H - 3.5)]
+BOARD_W, BOARD_H = 38.0, 46.5
+CORNER_R = 1.0
+# Furos de 2,7 mm. H1 e H2 ficam ao lado da antena: só pino plástico impresso na
+# caixa, nunca parafuso de metal. H3 recebe um parafuso M2,5.
+HOLES = [(3.5, 3.5), (BOARD_W - 3.5, 3.5), (7.3, 44.4)]
 
 # --------------------------------------------------------------------------
 # Posicionamento: ref -> (x, y, rotação em graus). Tudo no Top Layer.
 # --------------------------------------------------------------------------
-U1_X, U1_Y = 40.0, 13.4  # antena (topo do módulo) a 0,3 mm da borda superior
+U1_X, U1_Y = 18.0, 13.4  # antena (topo do módulo) a 0,3 mm da borda superior
 PLACEMENT = {
     # Núcleo MCU: antena na borda superior, keep-out total sob ela
     "U1": (U1_X, U1_Y, 0),
-    "C3": (27.5, 7.7, 180),  # colado ao pino 3V3 (1)
-    "C10": (27.5, 9.8, 180),  # reserva local para os picos de Wi-Fi
-    # Reset (EN) e boot/strapping, à esquerda do módulo
-    "SW1": (14.5, 8.6, 0),
-    "R3": (22.6, 7.3, 0),
-    "C9": (22.6, 9.7, 180),
-    "SW2": (14.5, 17.0, 0),
-    "R4": (26.6, 16.8, 0),
-    "R5": (26.6, 18.5, 0),
-    "R10": (26.6, 14.9, 180),
-    "D1": (23.4, 14.9, 0),
-    # Filtro Pi + sensor A02YYUW (J2 na borda esquerda, U4/R7/R8 colados)
-    "J2": (5.2, 25.0, 90),
-    "U4": (11.5, 23.0, 0),
-    "R7": (15.2, 22.05, 180),
-    "R8": (15.2, 23.95, 180),
-    "C4": (11.2, 28.0, 0),
-    "C2": (11.2, 29.8, 0),
-    "C8": (11.2, 31.8, 0),
-    "FB1": (15.0, 31.8, 180),
-    "R17": (18.6, 22.05, 0),  # divisor do TX em 5 V (não montado)
-    # Seleção 3,3/5 V e chave do sensor, à direita do FB1
-    "Q1": (19.6, 31.8, 180),
-    "R12": (24.4, 28.6, 180),
-    "R13": (24.4, 30.4, 180),
-    "C11": (24.4, 32.4, 180),
-    "R14": (24.4, 34.2, 180),
-    "R15": (20.4, 35.4, 270),
-    "Q2": (28.8, 33.6, 180),
-    "R16": (32.6, 33.6, 90),
-    # Proteção e regulação 3,3 V (cobre de dissipação no tab do U3)
-    "F1": (36.0, 45.8, 180),
-    "C5": (31.6, 44.6, 90),
-    "U3": (24.6, 43.0, 180),
-    # GND destes três para fora da área de +3V3, direto no plano
-    "C1": (15.6, 39.0, 180),
-    "C6": (15.4, 41.6, 180),
-    "C7": (15.4, 44.6, 180),
+    "C3": (6.75, 8.5, 270),
+    "C10": (4.2, 8.05, 180),
+    # Reset (EN), boot/strapping e LED interno
+    "SW1": (3.1, 16.45, 270),
+    "R3": (4.4, 11.75, 0),
+    "C9": (4.2, 10.05, 180),
+    "SW2": (33.75, 10.1, 180),
+    "R4": (6.85, 15.55, 270),
+    "R5": (35.5, 13.9, 0),
+    "R11": (29.05, 9.6, 270),
+    "D1": (14.75, 23.2, 180),
+    # Sensor A02YYUW: J2 na borda esquerda, ESD e filtro Pi ao lado
+    "J2": (5.0, 27.4, 270),
+    "U4": (12.2, 28.2, 180),
+    "R7": (6.85, 18.8, 270),
+    "R8": (11.65, 23.65, 0),
+    "R17": (6.85, 11.75, 270),
+    "C4": (13.8, 21.5, 0),
+    "C2": (15.2, 34.3, 0),
+    "C8": (11.85, 25.45, 180),
+    "FB1": (15.8, 29.35, 180),
+    # Chave do sensor
+    "Q1": (19.1, 28.4, 270),
+    "Q2": (21.45, 22.7, 270),
+    "R12": (18.05, 24.8, 270),
+    "R14": (15.8, 25.65, 180),
+    "R15": (20.55, 25.55, 0),
+    "R16": (24.95, 21.65, 0),
+    "C11": (15.8, 27.45, 180),
+    # Conversor de 3,3 V: C1/C12 colados à entrada, L1 e C13 ao SW, FB longe do L1
+    "U3": (13.05, 39.8, 180),
+    "C1": (15.1, 39.3, 90),
+    "C12": (16.85, 39.45, 90),
+    "C13": (10.45, 39.72, 90),
+    "L1": (6.75, 39, 180),
+    "C6": (2.15, 38, 180),
+    "C7": (2.15, 40.2, 180),
+    "C15": (2.15, 42.4, 180),
+    "C14": (11.05, 42.8, 270),
+    "R19": (14.35, 42.8, 90),
+    "R20": (12.75, 42.8, 270),
     # USB-C na borda inferior + ESD colado ao conector
-    "J1": (46.0, BOARD_H - 3.15, 0),
-    "U2": (46.0, 35.6, 270),
-    "R1": (40.6, 39.4, 90),
-    "R2": (51.4, 39.4, 90),
-    # Strapping do GPIO2, pull-up do botão e interface da tampa (J3 à direita)
-    "R11": (52.4, 10.4, 180),
-    "R6": (52.4, 11.9, 180),
-    "U5": (54.2, 25.5, 0),
-    "R18": (53.06, 21.8, 270),
-    "R9": (53.06, 29.2, 90),
-    "J3": (61.2, 25.5, 90),
-    # Pontos de teste: UART0 + GND juntos (console de reserva)
-    "TP1": (33.6, 40.6, 0),
-    "TP2": (24.6, 38.0, 0),
-    "TP3": (60.2, 10.0, 0),
-    "TP5": (60.2, 12.8, 0),
-    "TP6": (60.2, 15.6, 0),
-    "TP4": (8.3, 6.75, 0),
+    "J1": (24.43, 43.35, 0),
+    "U2": (24.43, 32.75, 270),
+    "R1": (19.35, 35.9, 90),
+    "R2": (28.25, 35.9, 90),
+    "F1": (27.45, 31.9, 90),
+    "D2": (19.55, 32.8, 0),
+    # Fonte de 5 a 12 V: borne na borda inferior, com os fios saindo para baixo
+    "J4": (32.15, 41.5, 0),
+    "F2": (32.7, 36.6, 180),
+    "D3": (16.15, 36.4, 0),
+    "D4": (11.92, 34.35, 270),
+    "C5": (15.4, 32.35, 0),
+    # Interface da tampa: J3 na borda direita
+    "SW3": (33.5, 24.5, 180),
+    "R6": (32.05, 13.9, 0),
+    "R9": (16.8, 21.5, 0),
+    # Pontos de teste
+    "TP1": (17.35, 42.35, 90),
+    "TP2": (3.75, 35.3, 180),
+    "TP3": (2.5, 44.95, 90),
+    "TP4": (11.2, 21.6, 0),
+    "TP5": (31.35, 16.4, 0),
+    "TP6": (27.6, 25.5, 180),
 }
 
 # --------------------------------------------------------------------------
@@ -129,8 +138,10 @@ PLACEMENT = {
 # --------------------------------------------------------------------------
 NETCLASSES = {
     # nome: (largura da trilha, folga, via diâmetro, via furo, redes)
-    "Default": (0.25, 0.2, 0.6, 0.3, []),
-    "Power": (0.5, 0.2, 0.8, 0.4, ["VBUS", "+5V", "+3V3", "VSENS", "SENS_SRC", "SENS_SW"]),
+    "Default": (0.2, 0.15, 0.6, 0.3, []),
+    "Alim": (0.35, 0.15, 0.6, 0.3, ["+3V3", "VSENS", "SENS_SRC", "SENS_SW"]),
+    "Power": (0.5, 0.2, 0.6, 0.3, ["VBUS",
+                                      "VIN_EXT", "VIN_F", "VIN_OR", "USB_5V", "BUCK_SW"]),
     "GND": (0.4, 0.2, 0.6, 0.3, ["GND"]),
     # USB FS (12 Mbit/s): 0,2 mm para passar entre os pads de 0,5 mm do USB-C
     "USB": (0.2, 0.15, 0.6, 0.3, ["USB_DP", "USB_DN"]),
@@ -147,54 +158,33 @@ DRU = """(version 1)
   (constraint edge_clearance (min 0.4mm)))
 """
 
-# Cobre de +3V3 para o calor do U3 (x0, y0, x1, y1): Top e, por vias, Bottom
-U3_COPPER_TOP = (15.2, 37.0, 26.2, 49.0)
-U3_COPPER_BOTTOM = (17.6, 37.0, 26.2, 49.0)
-# Duas colunas de vias ao lado do tab, fora do pad (não puxam solda)
-U3_VIAS = [(x, y) for x in (18.6, 19.6, 23.4, 24.4) for y in (40.6, 41.8, 43.0, 44.2, 45.4)]
+# Saída do conversor: cobre de +3V3 no Top ligando L1, C6, C7 e C15
+OUT_3V3 = (2.65, 36.8, 5.8, 43.1)
 
 SILK_LABELS = [
     # (texto, x, y, rotação, tamanho)
-    ("Monitor-Nivel-V0 Rev1.1", 38.0, 24.6, 0, 1.0),
-    ("J1 (5V USB-C)", 46.0, 40.0, 0, 0.8),
-    ("SW1 RST", 14.5, 5.0, 0, 0.8),
-    ("SW2 BOOT", 14.5, 13.2, 0, 0.8),
-    # J2: nomes do lado do sensor (chicote DFRobot), pino 1 embaixo
-    ("J2 A02YYUW", 5.6, 34.6, 0, 0.8),
-    ("1VCC 2GND 3RX 4TX", 6.8, 36.0, 0, 0.8),
-    ("J3 TAMPA", 59.2, 32.6, 0, 0.8),
-    ("1 NC 2 LED", 59.2, 34.0, 0, 0.8),
-    ("3 BTN 4 GND", 59.2, 35.4, 0, 0.8),
-    ("SENSOR", 28.6, 27.2, 0, 0.8),
-    ("3V3", 27.2, 28.6, 0, 0.8),
-    ("5V", 27.2, 30.4, 0, 0.8),
+    ("SENSOR", 9.2, 33.7, 90, 0.8),
+    ("BOTAO", 33.5, 20.9, 0, 0.8),
+    ("+", 29.85, 41.5, 0, 0.8),
+    ("BOOT", 33.75, 6.2, 0, 0.8),
+    ("RST", 3.1, 16.45, 90, 0.8),
     # Pontos de teste
-    ("5V", 33.6, 39.1, 0, 0.8),
-    ("3V3", 22.0, 38.0, 0, 0.8),
-    ("GND", 57.7, 10.0, 0, 0.8),
-    ("TX0", 57.7, 12.8, 0, 0.8),
-    ("RX0", 57.7, 15.6, 0, 0.8),
-    ("EN", 8.3, 8.4, 0, 0.8),
+    ("VIN", 17.35, 43.9, 0, 0.8),
+    ("3V3", 1.6, 35.3, 0, 0.8),
+    ("GND", 4.6, 45.6, 0, 0.8),
+    ("EN", 7.9, 20.8, 0, 0.8),
+    ("TX", 29.6, 16.4, 0, 0.8),
+    ("RX", 27.6, 27.0, 0, 0.8),
 ]
 
-# Posição absoluta das referências onde a padrão (acima do componente)
-# colide com vizinhos: ref -> (x, y, rotação). None = esconder (o rótulo
-# de SILK_LABELS já identifica o componente).
-REF_POS = {
-    "TP1": None, "TP2": None, "TP3": None, "TP4": None, "TP5": None, "TP6": None,
-    "J1": None, "J2": None, "J3": None, "SW1": None, "SW2": None,
-    "R4": (24.2, 16.8, 0), "R5": (24.2, 18.5, 0), "R10": (26.6, 13.6, 0),
-    "R11": (55.0, 10.4, 0), "R6": (55.0, 12.0, 0),
-    "R7": (15.2, 20.9, 0), "R8": (15.2, 25.1, 0),
-    "C4": (13.6, 28.0, 0), "C2": (13.6, 29.8, 0), "C8": (11.2, 33.3, 0), "FB1": (15.0, 33.2, 0),
-    "R12": (24.4, 27.4, 0), "R13": (21.6, 29.5, 0), "C11": (27.0, 32.0, 0), "R14": (24.4, 35.4, 0),
-    "R15": (18.7, 36.0, 0), "R16": (34.6, 33.6, 90), "Q1": (18.0, 29.5, 0), "R17": (18.6, 20.9, 0),
-    "C3": (27.5, 6.4, 0), "C10": (27.5, 11.2, 0),
-    "C1": (12.8, 39.0, 0), "C6": (12.4, 41.6, 0), "C7": (12.4, 44.6, 0),
-    "R9": (54.7, 29.2, 90), "R18": (54.7, 21.8, 90), "U5": (55.4, 28.0, 0),
-    "R1": (39.0, 39.4, 90), "R2": (53.0, 39.4, 90),
-}
-
+# Serigrafia de baixo: nome da placa e pinagem, sem espaço no Top
+SILK_BOTTOM = [
+    ("Monitor-Nivel-V0", 19.0, 22.5, 0, 1.2),
+    ("Rev1.5", 19.0, 24.6, 0, 1.2),
+    ("J2 SENSOR A02YYUW", 19.0, 27.4, 0, 1.0),
+    ("1 VCC  2 GND  3 RX  4 TX", 19.0, 29.0, 0, 1.0),
+    ("J4 5-12V DC, + no quadrado", 19.0, 35.4, 0, 1.0),
+]
 
 # --------------------------------------------------------------------------
 # Footprint local: ESP32-C3-WROOM-02 com vias do EPAD em 0,3 mm
@@ -407,7 +397,7 @@ def build():
     setup_rules(board)
     tb = board.GetTitleBlock()
     tb.SetTitle("Monitor de Nível de Água V0")
-    tb.SetRevision("1.1")
+    tb.SetRevision("1.5")
     tb.SetCompany("Monitor de Nível")
     tb.SetComment(0, "PCB 2 camadas, 1,6 mm, HASL sem chumbo")
     tb.SetComment(1, "SMD somente no Top Layer (JLCPCB Economic PCBA)")
@@ -446,45 +436,44 @@ def build():
         rt = fp.Reference()
         rt.SetTextSize(pcbnew.VECTOR2I(pcbnew.FromMM(0.8), pcbnew.FromMM(0.8)))
         rt.SetTextThickness(pcbnew.FromMM(0.12))
-        if ref in REF_POS:
-            if REF_POS[ref] is None:
-                rt.SetVisible(False)
-            else:
-                rx, ry, rrot = REF_POS[ref]
-                rt.SetPosition(P(rx, ry))
-                rt.SetTextAngle(pcbnew.EDA_ANGLE(rrot, pcbnew.DEGREES_T))
+        # Sem espaço no Top: as referências ficam na camada F.Fab (desenho de montagem)
+        rt.SetVisible(False)
         if c["dnp"] or not c["in_bom"]:
             fp.SetAttributes(fp.GetAttributes() | pcbnew.FP_EXCLUDE_FROM_BOM | pcbnew.FP_EXCLUDE_FROM_POS_FILES)
-        if ref == "U3":
-            # tab soldado em cobre sólido: o alívio térmico atrapalharia o calor
-            tab = max((p for p in fp.Pads() if p.GetNumber() == "2"), key=lambda p: p.GetSize().x * p.GetSize().y)
-            tab.SetZoneConnection(pcbnew.ZONE_CONNECTION_FULL)
         if ref == "J1":
             # blindagem ligada direto ao GND (sem alívio térmico) e serigrafia
             # cortada na borda: única diferença em relação à biblioteca
             fp.SetZoneConnection(pcbnew.ZONE_CONNECTION_FULL)
             trim_silk_outside(fp)
 
-    for i, (hx, hy) in enumerate(HOLES, 1):
-        fp = pcbnew.FootprintLoad(fp_lib_dir("MountingHole"), "MountingHole_3.2mm_M3")
-        fp.SetFPID(pcbnew.LIB_ID("MountingHole", "MountingHole_3.2mm_M3"))
-        fp.SetReference(f"H{i}")
-        fp.SetValue("M3")
-        fp.Reference().SetVisible(False)
-        board.Add(fp)
-        fp.SetPosition(P(hx, hy))
+    # H1 e H2 são recortes na borda (Edge.Cuts): ficam no keep-out da antena
+    for hx, hy in HOLES[:2]:
+        c = pcbnew.PCB_SHAPE(board)
+        c.SetShape(pcbnew.SHAPE_T_CIRCLE)
+        c.SetCenter(P(hx, hy))
+        c.SetEnd(P(hx + 1.35, hy))
+        c.SetLayer(pcbnew.Edge_Cuts)
+        c.SetWidth(pcbnew.FromMM(0.1))
+        board.Add(c)
+    fp = pcbnew.FootprintLoad(fp_lib_dir("MountingHole"), "MountingHole_2.7mm_M2.5")
+    fp.SetFPID(pcbnew.LIB_ID("MountingHole", "MountingHole_2.7mm_M2.5"))
+    fp.SetReference("H3")
+    fp.SetValue("M2.5")
+    fp.Reference().SetVisible(False)
+    board.Add(fp)
+    fp.SetPosition(P(*HOLES[2]))
 
     add_outline(board)
 
     # Keep-out da antena em nível de placa (redundante com o do footprint,
     # mas fica visível e independe de troca de footprint): todas as camadas,
-    # do topo do módulo até 6,85 mm acima dos pads, ±14,25 mm do centro.
+    # do topo do módulo até 6,85 mm acima dos pads, na largura toda da placa.
     ko_y1 = U1_Y - 6.85
     cu = pcbnew.LSET()
     cu.AddLayer(pcbnew.F_Cu)
     cu.AddLayer(pcbnew.B_Cu)
     add_zone(board, None, cu,
-             rect_poly(U1_X - 14.25, -1.0, U1_X + 14.25, ko_y1), name="ANTENA_KEEPOUT", rule_area=True)
+             rect_poly(-1.0, -1.0, BOARD_W + 1.0, ko_y1), name="ANTENA_KEEPOUT", rule_area=True)
     # Sob o corpo do módulo (entre as fileiras de pads): sem trilhas e sem vias
     # em nenhuma camada, para manter o GND contínuo sob o ESP32-C3. O cobre
     # de GND (zonas) continua permitido.
@@ -503,17 +492,25 @@ def build():
                      name="J1_SEM_TRILHAS", rule_area=True)
     shell.SetDoNotAllowCopperPour(False)
     shell.SetDoNotAllowPads(False)
+    # Borda: o autorroteador não respeita a regra de 0,4 mm sem esta faixa
+    m = 0.4
+    for i, q in enumerate(((0, 0, m, BOARD_H), (BOARD_W - m, 0, BOARD_W, BOARD_H), (0, BOARD_H - m, BOARD_W, BOARD_H))):
+        edge = add_zone(board, None, cu, rect_poly(*q), name=f"BORDA_{i}", rule_area=True)
+        edge.SetDoNotAllowCopperPour(False)
+        edge.SetDoNotAllowPads(False)
     # GND nas duas camadas
     gnd = netinfo["GND"]
     outline = rect_poly(0, 0, BOARD_W, BOARD_H)
     add_zone(board, gnd, pcbnew.B_Cu, outline, name="GND_B")
     add_zone(board, gnd, pcbnew.F_Cu, outline, name="GND_F")
-    # Cobre de dissipação do U3 (tab = VOUT = +3V3) no Top, prioridade maior
-    add_zone(board, netinfo["+3V3"], pcbnew.F_Cu, rect_poly(*U3_COPPER_TOP),
-             name="U3_DISSIPACAO", priority=1)
+    # Saída do conversor no Top, prioridade maior
+    out = add_zone(board, netinfo["+3V3"], pcbnew.F_Cu, rect_poly(*OUT_3V3), name="SAIDA_3V3", priority=1)
+    out.SetPadConnection(pcbnew.ZONE_CONNECTION_FULL)
 
     for text, x, y, rot, size in SILK_LABELS:
         add_text(board, text, x, y, rot, size)
+    for text, x, y, rot, size in SILK_BOTTOM:
+        add_text(board, text, x, y, rot, size, pcbnew.B_SilkS)
     return board
 
 
@@ -550,6 +547,10 @@ def add_via(board, net, xy, size=0.6, drill=0.3):
     board.Add(v)
 
 
+# Diagonal x + y do D- entre o U2 e a lateral do módulo
+USB_DIAG = 49.6
+
+
 def preroute_usb(board):
     """Par USB (D+/D-) roteado à mão no Top, paralelo e curto:
     J1 → U2 (USBLC6, flow-through) → U1 (GPIO19/GPIO18).
@@ -581,18 +582,24 @@ def preroute_usb(board):
     # flow-through sob o U2 (1↔6 e 3↔4 são o mesmo nó no USBLC6)
     add_track(board, dn, [u2["4"], u2["3"]], w)
     add_track(board, dp, [u2["6"], u2["1"]], w)
+    # CC1 → R1 e CC2 → R2 por cima, deixando espaço para as vias do VBUS
+    (ax, ay), (rx, ry) = pad_xy(board, "J1", "A5"), pad_xy(board, "R1", "1")
+    add_track(board, nets["/CC1"], [(ax, ay), (ax, ry + 1.525), (ax - 0.4, ry + 1.125), (ax - 0.4, ry + 0.775),
+                                    (ax - 1.175, ry), (rx, ry)], w)
+    b5, r2 = pad_xy(board, "J1", "B5"), pad_xy(board, "R2", "1")
+    add_track(board, nets["/CC2"], [b5, (b5[0], r2[1] + 0.8), (b5[0] + 0.8, r2[1]), r2], w)
     # VBUS (pino 5) e GND (pino 2) do U2 por vias
     v5 = (u2["5"][0], u2["5"][1] + 1.45)
-    add_track(board, nets["+5V"], [u2["5"], v5], 0.3)
-    add_via(board, nets["+5V"], v5)
+    add_track(board, nets["/USB_5V"], [u2["5"], v5], 0.3)
+    add_via(board, nets["/USB_5V"], v5)
     v_gnd = (u2["2"][0], u2["2"][1] - 1.15)
     add_track(board, nets["GND"], [u2["2"], v_gnd], 0.3)
     add_via(board, nets["GND"], v_gnd)
     # U2 → U1: sobe pela direita do módulo, D+ por fora (pino 14 fica acima).
     # A folga até os pads deixa espaço para as vias de IO10, RXD0 e TXD0.
     xdn, xdp = U1_X + 11.1, U1_X + 11.9
-    y0 = u2["3"][1] - 1.25
-    c = xn + y0  # diagonal x + y = c
+    c = USB_DIAG  # diagonal x + y = c, entre o módulo e o J3
+    y0 = c - xn
     add_track(board, dn, [u2["3"], (xn, y0), (xdn, c - xdn), (xdn, u1_dn[1] + 0.5),
                           (xdn - 0.5, u1_dn[1]), u1_dn], w)
     c2 = c + 0.8 * math.sqrt(2)
@@ -600,25 +607,63 @@ def preroute_usb(board):
                           (xdp - 0.5, u1_dp[1]), u1_dp], w)
 
 
-def preroute_tampa(board):
-    """J3 → U5 em linha reta (o surto passa pelo USBLC6 antes de chegar aos
-    resistores), com GND e +3V3 do U5 em vias coladas aos pinos."""
+def preroute_power(board):
+    """Conversor: laços curtos e largos, como pede o layout do TPS62933."""
     nets = board.GetNetsByName()
-    u5 = {n: pad_xy(board, "U5", n) for n in "123456"}
-    for net, inner, outer, j3 in (("/BTN_IN", "1", "6", "3"), ("/LED_OUT", "3", "4", "2")):
-        jx, jy = pad_xy(board, "J3", j3)
-        x, y = u5[outer]
-        dy = jy - y
-        add_track(board, nets[net], [u5[inner], u5[outer], (x + 1.2, y), (x + 1.2 + abs(dy), jy), (jx, jy)], 0.25)
-    x, y = u5["2"]
-    add_track(board, nets["GND"], [(x, y), (x + 1.0, y)], 0.4)
-    add_via(board, nets["GND"], (x + 1.0, y))
-    x, y = u5["5"]
-    add_track(board, nets["+3V3"], [(x, y), (x + 1.3, y)], 0.4)
-    add_via(board, nets["+3V3"], (x + 1.3, y))
+    vin, gnd = nets["/VIN_OR"], nets["GND"]
+    ux, uy, _ = PLACEMENT["U3"]
+
+    def pad(ref, num):
+        return pad_xy(board, ref, num)
+
+    # C12 → C1 → U3
+    c12, c1, p3 = pad("C12", "1"), pad("C1", "1"), pad("U3", "3")
+    add_track(board, vin, [c12, c1], 0.8)
+    add_track(board, vin, [c1, (c1[0] - 0.35, p3[1]), p3], 0.3)
+    # GND do U3 até o C1 e duas vias ao plano
+    p4, g1 = pad("U3", "4"), pad("C1", "2")
+    add_track(board, gnd, [p4, (g1[0] - 0.4, p4[1]), g1], 0.3)
+    g12 = pad("C12", "2")
+    va, vb = (ux + 0.7, uy - 1.7), (g12[0] + 1.45, g12[1])
+    for q in (va, vb):
+        add_via(board, gnd, q)
+    add_track(board, gnd, [p4, va], 0.3)
+    add_track(board, gnd, [g1, g12, vb], 0.4)
+
+    # GND do U4 e do U5 (preso entre as duas linhas do cabo) por via ao lado do pino
+    for ref, dx in (("U4", 0.93),):
+        g = pad(ref, "2")
+        v = (g[0] + dx, g[1])
+        add_track(board, gnd, [g, v], 0.3)
+        add_via(board, gnd, v)
+
+    # +3V3 dos pull-ups da direita (R5, R6, R11), pelo Bottom
+    v33 = board.FindNet("+3V3")
+    r16, r6, r5 = pad("R16", "1"), pad("R6", "1"), pad("R5", "1")
+    va, vb = (24.4, 22.65), (33.75, 12.95)
+    add_track(board, v33, [r16, (r16[0], 22.35), va], 0.35)
+    add_via(board, v33, va)
+    add_track(board, v33, [va, (29.6, 22.65), (33.75, 18.5), vb], 0.35, pcbnew.B_Cu)
+    add_via(board, v33, vb)
+    add_track(board, v33, [r6, (32.17, 12.95), (33.72, 12.95), r5], 0.35)
+
+    # SW → C13 → L1 e bootstrap
+    sw, bst = nets["/BUCK_SW"], nets["/BUCK_BST"]
+    p5, p6 = pad("U3", "5"), pad("U3", "6")
+    l1 = max((pad("L1", n) for n in "12"))
+    b1, b2 = pad("C13", "1"), pad("C13", "2")
+    add_track(board, sw, [p5, (b2[0] + 0.1, p5[1])], 0.3)
+    add_track(board, sw, [b2, (l1[0], b2[1])], 0.8)
+    add_track(board, bst, [p6, (p6[0] - 0.75, p6[1]), b1], 0.25)
+    # SS e FB descem para C14 e R19/R20
+    p7, p8 = pad("U3", "7"), pad("U3", "8")
+    c14, r20, r19 = pad("C14", "1"), pad("R20", "1"), pad("R19", "2")
+    add_track(board, nets["/BUCK_SS"], [p7, (p7[0] - 0.55, p7[1]), (p7[0] - 0.7, p7[1] + 0.15),
+                                        (p7[0] - 0.7, c14[1] - 0.6), c14], 0.2)
+    add_track(board, nets["/BUCK_FB"], [p8, (p8[0], p8[1] + 0.85), r20, r19], 0.2)
 
 
-def add_gnd_stitching(board, step=4.0):
+def add_gnd_stitching(board, step=2.0):
     """Vias de GND em grade, onde couber, para unir os planos do Top e do
     Bottom (o roteamento divide o Top em ilhas). Entra depois do roteamento."""
     gnd = board.GetNetsByName()["GND"]
@@ -632,23 +677,38 @@ def add_gnd_stitching(board, step=4.0):
             pt = P(x, y)
             if not (1.5 <= x <= BOARD_W - 1.5 and 1.5 <= y <= BOARD_H - 1.5):
                 continue
-            if any(math.hypot(x - hx, y - hy) < 3.6 for hx, hy in HOLES):
+            if any(math.hypot(x - hx, y - hy) < 3.4 for hx, hy in HOLES):
                 continue
             if any(sh.Collide(pt, r) for sh in shapes) or any(b.Collide(pt, r) for b in blocked):
                 continue
             add_via(board, gnd, (x, y))
             n += 1
+    # ilhas de GND do Top que ficaram sem via: procura um ponto em grade fina
+    clear = pcbnew.FromMM(0.3 + 0.2)
+    for _ in range(3):
+        pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+        zone = next(z for z in board.Zones() if z.GetZoneName() == "GND_F")
+        polys = zone.GetFilledPolysList(pcbnew.F_Cu)
+        gnd_pts = [v.GetPosition() for v in board.GetTracks() if v.GetClass() == "PCB_VIA" and v.GetNetname() == "GND"]
+        gnd_pts += [p.GetPosition() for p in board.GetPads() if p.GetNetname() == "GND" and p.GetDrillSize().x]
+        others = [i.GetEffectiveShape() for i in list(board.GetTracks()) + list(board.GetPads())]
+        added = 0
+        for k in range(polys.OutlineCount()):
+            isl = pcbnew.SHAPE_POLY_SET(polys.Outline(k))
+            if any(isl.Contains(p) for p in gnd_pts):
+                continue
+            bb = isl.BBox()
+            pts = [pcbnew.VECTOR2I(x, y) for x in range(bb.GetLeft(), bb.GetRight(), pcbnew.FromMM(0.1))
+                   for y in range(bb.GetTop(), bb.GetBottom(), pcbnew.FromMM(0.1))]
+            hit = next((p for p in pts if isl.Contains(p) and not any(sh.Collide(p, clear) for sh in others)
+                        and not any(b.Collide(p, clear) for b in blocked)), None)
+            if hit:
+                add_via(board, gnd, (pcbnew.ToMM(hit.x) - OX, pcbnew.ToMM(hit.y) - OY))
+                added += 1
+        n += added
+        if not added:
+            break
     print(f"costura de GND: {n} vias")
-
-
-def add_u3_thermal(board):
-    """Ilha de +3V3 no Bottom ligada ao tab do U3 por vias. Entra depois do
-    roteamento: para o autorroteador a área é só um bloqueio (freeroute)."""
-    net = board.GetNetsByName()["+3V3"]
-    for xy in U3_VIAS:
-        add_via(board, net, xy)
-    z = add_zone(board, net, pcbnew.B_Cu, rect_poly(*U3_COPPER_BOTTOM), name="U3_DISSIPACAO_B", priority=1)
-    z.SetPadConnection(pcbnew.ZONE_CONNECTION_FULL)
 
 
 def import_ses(board, ses_path):
@@ -716,10 +776,7 @@ def freeroute(board, ses_out, passes=30):
         sys.exit("defina FREEROUTING_JAR com o caminho do freerouting-1.9.0.jar")
     with tempfile.TemporaryDirectory() as tmp:
         dsn = os.path.join(tmp, "board.dsn")
-        # reserva a área das vias térmicas e da ilha de +3V3 do Bottom
-        keep = add_zone(board, None, pcbnew.B_Cu, rect_poly(*U3_COPPER_BOTTOM), name="TMP", rule_area=True)
         ok = pcbnew.ExportSpecctraDSN(board, dsn)
-        board.Remove(keep)
         if not ok:
             sys.exit("falha ao exportar DSN")
         text = open(dsn).read()
@@ -757,7 +814,7 @@ def main():
     write_project_rules()
     board = build()
     preroute_usb(board)
-    preroute_tampa(board)
+    preroute_power(board)
     board.Save(PCB)
     # Recarrega para que as classes de rede do .kicad_pro sejam aplicadas
     board = pcbnew.LoadBoard(PCB)
@@ -767,7 +824,6 @@ def main():
         freeroute(board, ses)
     if ses:
         import_ses(board, ses)
-    add_u3_thermal(board)
     if ses:
         add_gnd_stitching(board)
     fill_and_save(board)
