@@ -118,7 +118,7 @@ ela, para a caixa ficar menor e sem cabo na tampa.
 | J2 com entrada lateral (`S4B-PH-SM4-TB`) | O cabo do sensor sai pela esquerda. Na placa, o pino 1 agora fica em cima |
 | J3, U5, R10 e R18 saem | Sem cabo até a tampa, não precisam existir. O GPIO7 fica livre |
 
-As posições foram conferidas com os modelos da caixa de impressão v10 ([`mechanical/`](../mechanical/README.md)), sem colisão.
+As posições foram conferidas com os modelos da caixa de impressão v11 ([`mechanical/`](../mechanical/README.md)), sem colisão.
 
 ## O que mudou na Rev 1.4
 
@@ -173,7 +173,7 @@ Distância entre a fonte e a placa (o cálculo já conta a ida e a volta):
    As fontes de "12 V" vendidas como 12,8 V também servem, como a Intelbras EF 1201L
    (no máximo 13,44 V pelo manual). O limite é **14 V medidos no plugue**: o D4 é
    para até 15 V e o F2, para até 16 V.
-2. Na caixa v10, a fonte entra por um P4 fêmea, ligado ao J4 por dois fios dentro da haste
+2. Na caixa v11, a fonte entra por um P4 fêmea, ligado ao J4 por dois fios dentro da haste
    ([montagem](../mechanical/README.md#montagem)). Em bancada, sem a caixa: cortar o plugue e
    desencapar cerca de 6 mm.
 3. Com o multímetro, achar o positivo. No plugue P4 costuma ser o pino central,
@@ -364,7 +364,7 @@ existe em outros Pythons. Fora da GUI, o script define `KICAD7_FOOTPRINT_DIR`
       furo de 1,2 mm). Conferir com o desenho do `C474892` e no *3D Placement
       Preview* o tamanho do pino e o lado da entrada dos fios, que é a borda da placa.
 - [ ] **Antena**: há placa sob a antena, e a Espressif prefere a antena para
-      fora, com 15 mm livres. Na caixa v10 o plástico fica a menos de 1 mm. Aceito no protótipo; medir o sinal Wi-Fi dentro da caixa.
+      fora, com 15 mm livres. Na caixa v11 o plástico fica a menos de 1 mm. Aceito no protótipo; medir o sinal Wi-Fi dentro da caixa.
 - [x] **Gerbers e furação**: `production/gerbers_jlcpcb.zip`. Gerar de novo se a PCB mudar.
 - [ ] **Rotação no CPL**: `cpl_jlcpcb.csv` usa os ângulos do KiCad. Conferir o
       pino 1 de J1, J2 e J4, U1 a U4, Q1, Q2 e D1 a D4 no *3D Placement Preview*.

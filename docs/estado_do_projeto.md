@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Atualizado em **28/12/2026**. Este é o resumo geral: onde cada parte está, o que foi decidido
+Atualizado em **29/12/2026**. Este é o resumo geral: onde cada parte está, o que foi decidido
 e o que falta. Os detalhes ficam nos documentos de cada pasta. Ao terminar uma mudança que
 altere o estado, uma decisão ou uma pendência, atualize este arquivo no mesmo PR.
 
@@ -13,7 +13,7 @@ real.
 | Parte | Versão | Estado | Detalhes |
 |---|---|---|---|
 | Placa | Rev 1.5, 38 × 46,5 mm | Gerbers, BOM e CPL prontos; não fabricada | [`hardware/README.md`](../hardware/README.md) |
-| Caixa e haste | v10, haste fixa, sensor por fora | STL e STEP prontos; não impressos | [`mechanical/README.md`](../mechanical/README.md) |
+| Caixa e haste | v11, haste fixa, sensor dentro da caixa | STL e STEP prontos; não impressos | [`mechanical/README.md`](../mechanical/README.md) |
 | Firmware | V0 | Compila e passa nos testes em computador; não rodou em placa | [`firmware/README.md`](../firmware/README.md) |
 | Backend | V0 | Testado com Postgres e Mosquitto reais; sem deploy na VPS | [`software/backend/README.md`](../software/backend/README.md) |
 | App | V0 | Testes e bundle passam; o app nativo nunca foi compilado | [`software/mobile/README.md`](../software/mobile/README.md) |
@@ -21,7 +21,7 @@ real.
 
 ## Próxima decisão: confirmar a compra do sensor
 
-A caixa v10 foi desenhada para o `A02YYUW`, com carcaça, pelas medidas do desenho de um anúncio que
+A caixa v11 foi desenhada para o `A02YYUW`, com carcaça, pelas medidas do desenho de um anúncio que
 está em avaliação. A compra não foi confirmada, e o modo de saída (automático ou por comando) também
 não; o modo não muda a caixa. As peças 01 e 02 esperam o sensor em mãos, conferido no gabarito G2.
 O `A02YYU`, sem carcaça, ficou de lado: não foi encontrado em loja brasileira.
@@ -47,7 +47,7 @@ O `A02YYU`, sem carcaça, ficou de lado: não foi encontrado em loja brasileira.
 ### Caixa e haste
 
 - Haste **fixa**. A versão ajustável (v8) foi descartada; primeiro imprimir a fixa.
-- Sensor com carcaça preso por fora, embaixo da caixa, que guarda só a placa.
+- Sensor com carcaça **dentro** da caixa, com o mínimo de espaço vazio. A versão com ele por fora (v10) foi descartada.
 - Fios em canal fechado dentro da haste.
 - P4 fêmea no aparelho, com anel em volta do plugue da fonte, no lugar de prensa-cabo.
 - Logo em baixo relevo, sem cor.
@@ -79,7 +79,6 @@ As decisões técnicas completas estão em [`architecture.md`](architecture.md).
 
 - [ ] Imprimir os gabaritos G1 (borda) e G3 (conector) e medir. O G2 confere o corpo e as abas do sensor.
 - [ ] Escolher a haste e a borracha do pé pela largura medida.
-- [ ] Conferir se o plugue do sensor passa pelo furo do fundo (10,8 × 8,8 mm).
 
 ### Testes em bancada e em campo
 
@@ -87,7 +86,7 @@ As decisões técnicas completas estão em [`architecture.md`](architecture.md).
 - [ ] Sensor real: valores sem eco e perto demais, e as margens do filtro (50 mm, 5 % e 60 %), que
       são estimativas.
 - [ ] Umidade: a ficha do sensor pede até 80 %, sem condensação. É o maior risco dentro da caixa d'água.
-- [ ] Wi-Fi com a caixa fechada: o plástico fica a menos de 1 mm da antena, e o sensor, cerca de 7 mm abaixo.
+- [ ] Wi-Fi com a caixa fechada: o plástico fica a menos de 1 mm da antena, e o sensor, a 3 mm da faixa dela.
 - [ ] Haste: 2 kg na ponta por 24 horas. O cálculo supõe a emenda perfeita.
 - [ ] Vedação da caixa e do conector contra respingo.
 - [ ] Pareamento, troca de Wi-Fi, OTA e recuperação com placa e celular reais.
@@ -110,4 +109,4 @@ As decisões técnicas completas estão em [`architecture.md`](architecture.md).
 | 27/12/2026 | CI, prova de posse, placa Rev 1.1, pareamento e regras contra falsa "caixa vazia" | 4 a 8 |
 | 28/12/2026 | Placa Rev 1.5 | 9 |
 | 28/12/2026 | Caixa e haste v9, logo e este documento | 10 |
-| 28/12/2026 | Caixa e haste v10, para o sensor com carcaça | 11 |
+| 28/12/2026 | Caixa e haste v11, com o sensor com carcaça dentro | 11 |

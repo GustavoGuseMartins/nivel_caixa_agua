@@ -1,7 +1,7 @@
-# Mecânica: caixa e haste impressas em 3D (v10)
+# Mecânica: caixa e haste impressas em 3D (v11)
 
 O aparelho fica pendurado na borda da caixa d'água, por dentro, com a tampa fechada
-por cima. A v10 tem **haste fixa**, feita para uma largura de borda. **Nada foi impresso
+por cima. A v11 tem **haste fixa**, feita para uma largura de borda. **Nada foi impresso
 nem testado ainda.**
 
 ![Corte](docs/corte.jpg)
@@ -15,18 +15,20 @@ mechanical/
 └── docs/                 imagens
 ```
 
-> **Sensor.** A v10 foi desenhada para o `A02YYUW`, com carcaça, pelas medidas do desenho de um
+> **Sensor.** A v11 foi desenhada para o `A02YYUW`, com carcaça, pelas medidas do desenho de um
 > anúncio. A compra ainda não foi confirmada. Confira o sensor recebido com o gabarito G2 antes de
 > imprimir 01 e 02. Situação geral em [`docs/estado_do_projeto.md`](../docs/estado_do_projeto.md).
 
-## O que mudou na v10
+## O que mudou na v11
 
-- O sensor fica **por fora**, preso embaixo da caixa pelas próprias abas. A caixa guarda só a placa
-  e ficou menor: 58 × 52,5 × 18 mm, contra 58 × 64 × 27 mm na v9.
-- Com o sensor e as orelhas dos parafusos, o conjunto mede 67 × 85 × 40 mm.
-- O cabo do sensor entra por um rebaixo fechado no fundo, sem trecho exposto.
-- Os parafusos de baixo da caixa na haste subiram 4,6 mm. **Não misture haste v9 com caixa v10.**
-- Os gabaritos G1 e G3 não mudaram.
+- O sensor com carcaça fica **dentro** da caixa. Por baixo aparecem só as duas faces que medem. Na v10
+  ele ficava por fora.
+- O conjunto mede 68 × 90 × 34,5 mm. O corpo tem 70 mm de largura; os ressaltos das abas do sensor
+  chegam a 90 mm.
+- O teto desce dos lados da placa, para não sobrar vão. O espaço do lado da haste guarda a sobra do cabo
+  do sensor. O vão embaixo da antena é proposital, por causa do Wi-Fi, e aceita um sachê de sílica.
+- A ponta da haste ficou 6 mm mais curta. **Não misture hastes e caixas de versões diferentes.**
+- Os gabaritos G1, G2 e G3 não mudaram.
 
 ![Por baixo](docs/por_baixo.jpg)
 
@@ -97,7 +99,7 @@ A haste foi feita para caixas redondas de polietileno com a boca toda aberta, de
 | Largura da borda, de fora até a parede interna | 17 a 44 mm, com a haste do tamanho certo |
 | Folga entre a borda e a lateral da tampa | 4,5 mm ou mais |
 | Quanto a lateral da tampa desce | até 40 mm |
-| Nível mais alto da água | 70 mm ou mais abaixo da borda |
+| Nível mais alto da água | 65 mm ou mais abaixo da borda |
 
 ### Qual haste imprimir
 
@@ -146,17 +148,17 @@ Use ASA nas peças rígidas, porque ele aguenta sol e calor. A mesa precisa ter 
 
 ## Peças
 
-Um aparelho completo gasta cerca de 175 g de filamento e 15 horas de impressão, sem contar os gabaritos. Os tempos são estimativas do PrusaSlicer e mudam com a impressora.
+Um aparelho completo gasta cerca de 180 g de filamento e 16 horas de impressão, sem contar os gabaritos. Os tempos são estimativas do PrusaSlicer e mudam com a impressora.
 
 | Peça | Quantidade | Material | Tempo | Peso |
 | --- | --- | --- | --- | --- |
 | G1 gabarito da borda | 1 | PLA ou ASA | 1 h 10 | 16 g |
 | G2 gabarito do sensor | 1 | PLA ou ASA | 15 min | 2 g |
 | G3 gabarito do P4 | 1 | PLA ou ASA | 40 min | 5 g |
-| 01 corpo da caixa | 1 | ASA | 3 h 05 | 24 g |
-| 02 fundo da caixa | 1 | ASA | 1 h 40 | 15 g |
-| 03 haste, metade A | 1 | ASA | 4 h 30 | 62 g |
-| 04 haste, metade B | 1 | ASA | 4 h 35 | 62 g |
+| 01 corpo da caixa | 1 | ASA | 4 h 10 | 38 g |
+| 02 fundo da caixa | 1 | ASA | 1 h 50 | 14 g |
+| 03 haste, metade A | 1 | ASA | 4 h 20 | 60 g |
+| 04 haste, metade B | 1 | ASA | 4 h 25 | 60 g |
 | 05 fundo do conector (10, 11 ou 12 mm) | 1 | ASA | 25 min | 3 g |
 | 06 anel do plugue (9, 10 ou 11 mm) | 1 | TPU | 10 min | 1 g |
 | 07 borracha do pé (2 ou 4 mm) | 1 | TPU | 20 ou 30 min | 3 ou 5 g |
@@ -173,10 +175,9 @@ Prefira parafusos de inox, porque ficam perto da água.
 
 | Item | Quantidade | Onde vai |
 | --- | --- | --- |
-| Parafuso M3 x 8 mm, cabeça cilíndrica allen | 6 | caixa na haste (4) e fundo da caixa, do lado da haste (2) |
-| Parafuso M3 x 12 mm, cabeça cilíndrica allen | 2 | abas do sensor e fundo da caixa |
+| Parafuso M3 x 8 mm, cabeça cilíndrica allen | 10 | caixa na haste (4), fundo da caixa (4) e abas do sensor (2) |
 | Parafuso M3 x 10 mm, cabeça panela | 2 | fundo do conector |
-| Inserto de latão M3 x 5 mm, para plástico | 8 | ponta da haste (4) e corpo da caixa (4) |
+| Inserto de latão M3 x 5 mm, para plástico | 10 | ponta da haste (4), corpo da caixa (4) e fundo da caixa (2) |
 | Parafuso autoatarraxante M2,5 x 6 mm | 1 | placa |
 | P4 fêmea 5,5 x 2,1 mm com rabicho | 1 | conector |
 | Fio de PTFE (Teflon) 24 AWG, até 1,2 mm por fora | 2 de 40 cm | dentro da haste |
@@ -206,14 +207,15 @@ Faltam ainda a placa Rev 1.5, o sensor A02YYUW com carcaça e uma fonte de 12 V 
 
 ### Caixa
 
-1. Com o ferro de solda, coloque os 4 insertos nas orelhas do corpo 01.
+1. Com o ferro de solda, coloque 4 insertos nas orelhas do corpo 01 e 2 nas torres do fundo 02.
 2. Cole o botão 10 por dentro do corpo 01, com silicone só na borda do disco. Cole o tubo de luz 11 do mesmo jeito.
 3. Passe os fios da haste pelo furo do corpo e aperte os 4 parafusos M3 x 8 por dentro, com uma chave allen em L. Passe silicone em volta dos parafusos e do furo.
-4. Passe o plugue e o cabo do sensor pelo furo do fundo 02, de fora para dentro. Encoste o sensor no fundo e vede em volta do cabo com silicone neutro. Espere curar.
+4. Passe silicone neutro em volta dos dois furos do fundo 02 e assente o sensor, com as faces que medem para fora. Prenda as abas com 2 parafusos M3 x 8. Limpe o silicone que sair pelas faces e espere curar.
 5. Prenda os fios da fonte no borne da placa.
 6. Encaixe a placa nos dois pinos do corpo e aperte o parafuso M2,5 de leve. O botão precisa clicar.
-7. Ligue o cabo do sensor no J2 e acomode a sobra no rebaixo e embaixo da placa, longe da antena. O cabo tem 30 cm: se não couber, corte, emende e isole com termorretrátil.
-8. Coloque a junta 08 e feche o fundo. Do lado da haste vão 2 parafusos M3 x 8. Os 2 parafusos M3 x 12 passam pelas abas do sensor e fecham a caixa junto. Aperte em cruz.
+7. Ligue o cabo do sensor no J2 e enrole a sobra no espaço do lado da haste, longe da antena. O cabo tem 30 cm: se não couber, corte, emende e isole com termorretrátil.
+8. Se quiser, coloque um sachê pequeno de sílica no vão embaixo da antena, para reduzir a umidade.
+9. Coloque a junta 08 e feche o fundo com 4 parafusos M3 x 8, apertando em cruz.
 
 ### Na caixa d'água
 
@@ -231,7 +233,7 @@ Faça estes testes na bancada, sem a placa dentro nos dois primeiros.
 - [ ] **Água no conector:** ligue o plugue desligado da tomada e molhe de cima por 10 minutos. O anel protege contra chuva e respingo, não contra mergulho.
 - [ ] **Carga na haste:** prenda na borda e pendure 2 kg na ponta por 24 horas. Procure trincas e fresta na emenda.
 - [ ] **Leitura:** compare a distância medida com uma trena, com a caixa cheia e com ela mais vazia.
-- [ ] **Wi-Fi:** compare o sinal com a placa fora e dentro da caixa fechada, no lugar da instalação. A parede fica a menos de 1 mm da antena, e a Espressif recomenda 15 mm livres. O sensor também fica perto dela, cerca de 7 mm abaixo.
+- [ ] **Wi-Fi:** compare o sinal com a placa fora e dentro da caixa fechada, no lugar da instalação. A parede fica a menos de 1 mm da antena, e a Espressif recomenda 15 mm livres. O sensor também fica perto dela, 2 mm abaixo da placa e a 3 mm da faixa da antena.
 
 Com 5 kg na ponta, a haste usa cerca de 30% da resistência do ASA nos três tamanhos calculados (20, 32 e 44 mm). A conta supõe uma emenda perfeita, e por isso o teste com peso é necessário. Sem a tampa fechada, o aparelho pode sair da borda com um esbarrão. Não levante o aparelho pela caixa.
 
