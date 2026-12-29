@@ -122,7 +122,7 @@ Esta tabela é compartilhada com a equipe/documento de software e **não deve se
 |---|---|---|
 | **Sensor Ultrassônico IP67 `A02YYUW`** | R$ 115 (import.) a R$ 227 (BR) | Principal item de custo; compra em lote reduz drasticamente o valor unitário. Opera de **-15 a 60 °C**. |
 | **Caixa impressa em 3D (ASA ou PETG)** | *(cotar)* | Substitui a caixa ABS IP65 de R$ 10 a R$ 25. Medidas em `medidas_para_caixa.md`. Tampa transparente permite usar LED SMD e eliminar o LED de painel externo. |
-| **Prensa-Cabos PG7 (par)** | R$ 5 a R$ 15 | Aceita cabo de 3 a 6,5 mm e **não passa conector montado**. A caixa de impressão v9 usa um P4 fêmea com anel de silicone no lugar. |
+| **Prensa-Cabos PG7 (par)** | R$ 5 a R$ 15 | Aceita cabo de 3 a 6,5 mm e **não passa conector montado**. A caixa de impressão v11 usa um P4 fêmea com anel de silicone no lugar. |
 | **Fonte de tomada de 5 a 12 V DC, 1 A ou mais, com cabo** | *(cotar)* | Cortar o plugue P4 e ligar os fios no `J4`. |
 | **Verniz Conformacional (Silicone/Acrílico)** | R$ 43 a R$ 80 / frasco | Rende dezenas de placas (< R$ 2/placa). |
 
@@ -155,7 +155,7 @@ Esta tabela é compartilhada com a equipe/documento de software e **não deve se
 - **Entrada de Cabos:** deixar as entradas **voltadas para baixo** com curva de gotejamento (*drip loop*) nos cabos de energia e sensor.
 - **Condensação e Corrosão:** avaliar inclusão de **válvula equalizadora de pressão IP68** na caixa hermética (reduz condensação por variação térmica dia/noite) e usar ferragens de fixação em **aço inox 304/316**.
 - **Limite de calor do sensor:** o `A02YYUW` opera até **60 °C**, menos que o resto da placa. É a peça mais sensível ao calor do telhado: evitar sol direto na tampa e registrar a temperatura no teste em campo.
-- **Montagem do sensor:** na caixa v9 ele fica no fundo da caixa, com o eixo a cerca de 17 cm da borda.
+- **Montagem do sensor:** na caixa v11 ele fica dentro da caixa, com as duas faces que medem para baixo, com o eixo a cerca de 18,6 cm da borda.
   - Manter **perpendicular à lâmina d'água** (evita reflexões falsas do cone de ~60° nas paredes ou na boia).
   - Manter afastado do cano de entrada de água (evita interferência por espuma e turbulência).
   - Garantir folga mínima de **5 a 10 cm** acima do nível máximo da água (respeitando a zona cega de 3 cm do sensor).

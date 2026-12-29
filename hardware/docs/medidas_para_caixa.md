@@ -50,15 +50,17 @@ aproximadas: deixe pelo menos 1 mm de folga.
 - **Botão BOOT (SW2):** fica 14 mm acima do SW3 e tem a mesma altura. O pino da tampa só
   pode encostar no SW3.
 
-## Caixa de impressão v9
+## Caixa de impressão v11
 
 Arquivos, impressão e montagem em [`mechanical/`](../../mechanical/README.md).
 
-A caixa atual fica pendurada na borda da caixa d'água, com a placa por cima do sensor.
-O corpo mede cerca de 66 × 66 × 27 mm por fora, contando as orelhas dos parafusos.
+A caixa atual fica pendurada na borda da caixa d'água, com a placa
+por cima do sensor. O conjunto mede 68 × 90 × 34,5 mm. O sensor fica 2 mm abaixo da placa, mas
+não embaixo dos pinos do J4, que não precisam ser aparados.
 Botão, LED, furos e conector foram conferidos com o modelo dela, sem colisão.
 
-Ela **não segue os 15 mm livres** em volta da antena: o plástico fica a menos de 1 mm.
+Ela **não segue os 15 mm livres** em volta da antena: o plástico fica a menos de 1 mm
+e o sensor, a 3 mm da faixa dela.
 Plástico atrapalha bem menos que metal, mas o sinal Wi-Fi precisa ser medido com a caixa
 montada.
 
